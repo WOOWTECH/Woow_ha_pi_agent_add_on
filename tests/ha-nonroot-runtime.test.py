@@ -153,7 +153,9 @@ class Migration(unittest.TestCase):
         original = pidfile.stat()
         with self.assertRaisesRegex(ValueError, 'legacy_root_pid_present'):
             load().migrate(self.data)
-        self.assertEqual(pidfile.stat(), original)
+        after = pidfile.stat()
+        self.assertEqual((after.st_ino, after.st_mode, after.st_uid, after.st_gid, after.st_size, after.st_mtime_ns),
+                         (original.st_ino, original.st_mode, original.st_uid, original.st_gid, original.st_size, original.st_mtime_ns))
         self.assertEqual(self.data.stat().st_uid, 0)
 
     @unittest.skipUnless(os.getuid() == 0, 'root Store migration fixture is required separately in CI')

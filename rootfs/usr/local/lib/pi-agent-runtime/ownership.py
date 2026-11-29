@@ -76,12 +76,14 @@ def quarantine_legacy_pid(root):
         else:
             raise ValueError('legacy_root_pid_present')
         # The previous container is stopped. Also refuse any already-running
-        # process that names this persistent daemon home in its environment.
+        # root process that names this persistent daemon home in its environment.
         home = b'PASEO_HOME=/data/pi-agent/pi-paseo/daemon'
         for entry in Path('/proc').iterdir():
             if not entry.name.isdecimal():
                 continue
             try:
+                if entry.stat().st_uid != 0:
+                    continue  # only a legacy root daemon can own this root PID record
                 if home in (entry / 'environ').read_bytes().split(b'\0'):
                     raise ValueError('legacy_daemon_still_running')
             except (FileNotFoundError, ProcessLookupError):

@@ -25,7 +25,7 @@ root 僅負責 s6、nginx，以及啟動前的 Supervisor 選項、時區與維�
 3. root bootstrap 先完整驗證 `/data/pi-agent`，然後僅將此私有資料樹的
    root 所有權轉為 UID/GID 1000；已移轉的資料可重複執行。
 4. 不搬家、不複製帳號 token、不重建身分、不覆寫原有資料內容或模式。
-   若有舊 root daemon 的 `paseo.pid`，僅在其 PID 已不存在且沒有程序宣告相同
+   若有舊 root daemon 的 `paseo.pid`，僅在其 PID 已不存在且沒有 root 程序宣告相同
    daemon HOME 時，原 inode 改名保留為 `.paseo.pid.root-migration-*`，讓新程序
    產生自己的 UID 記錄；不偽造舊記錄或 process-birth proof 的 UID。
    PID 仍存在、無法確認、或記錄非預期時拒絕移轉，需要停止程序後重試。
