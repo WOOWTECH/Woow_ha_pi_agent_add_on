@@ -24,7 +24,7 @@ for home_root in "${DATA_DIR}/home"; do
   # before this fix), preserve its contents by moving them into the
   # canonical dir before replacing with a symlink.
   if [ -d "${home_root}/.pi/agent/skills" ] && [ ! -L "${home_root}/.pi/agent/skills" ]; then
-    cp -an "${home_root}/.pi/agent/skills/." "${DATA_DIR}/skills/" 2>/dev/null || true
+    cp -an "${home_root}/.pi/agent/skills/." "${DATA_DIR}/skills/"
     rm -rf "${home_root}/.pi/agent/skills"
   fi
   ln -sfn "${DATA_DIR}/skills" "${home_root}/.pi/agent/skills"

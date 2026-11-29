@@ -35,6 +35,11 @@ for entry in Path('/proc').iterdir():
     except (FileNotFoundError, ProcessLookupError):
         pass
 assert len(services) == 3, services
+# Installed nginx must still reach both private settings sockets after the UID change.
+for route in ('/omnigent/', '/paseo/'):
+    with urllib.request.urlopen('http://127.0.0.1:30142' + route, timeout=5) as reply:
+        assert reply.status == 200
+
 pid = services['/usr/local/lib/pi-paseo-ha/launch.mjs']
 env = dict(item.split('=', 1) for item in Path(f'/proc/{pid}/environ').read_bytes().decode().split('\0') if '=' in item)
 assert env['HOME'] == '/data/pi-agent/home'

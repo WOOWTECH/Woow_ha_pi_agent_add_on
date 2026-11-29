@@ -54,7 +54,8 @@ CI 以純合成資料測試 root→1000 的所有權、位元組、inode、mtime
 檢查三層 launcher／Next 程序 UID、node-pty login shell、原生 PID writer、
 Omnigent Python 及快取寫入。
 
-官方 Claude CLI 只收到 SDK initialize 控制訊息，沒有 prompt 或 model turn。
+官方 Claude provider 的 `claudeQuery` 實際啟動 SDK 子程序並檢查 UID；
+另檢查原始 CLI 的 initialize。兩者只初始化，沒有 prompt 或 model turn。
 另用空 HOME 檢查真實 `auth status` 必須回報未登入，root 的官方 guard 仍須拒絕。
 不會進行 provider 登入、實際模型請求或外部 MCP 連線。套件下載屬建置步驟；
 執行驗證的外部網路已關閉，僅本機 loopback 健康探測。
