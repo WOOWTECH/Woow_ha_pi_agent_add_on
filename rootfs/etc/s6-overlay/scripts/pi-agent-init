@@ -57,5 +57,3 @@ if bashio::config.true 'reset_video_tools'; then
     "Could not auto-revert reset_video_tools — turn it OFF manually to avoid re-clearing next boot" \
     || true
 fi
-
-

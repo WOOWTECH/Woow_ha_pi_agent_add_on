@@ -60,7 +60,10 @@ def quarantine_legacy_pid(root):
             raw = os.read(fd, 65537)
         finally:
             os.close(fd)
-        record = json.loads(raw)
+        try:
+            record = json.loads(raw)
+        except (ValueError, UnicodeError):
+            raise ValueError('legacy_pid_invalid') from None
         if not isinstance(record, dict):
             raise ValueError('legacy_pid_invalid')
         if record.get('uid') != 0:
