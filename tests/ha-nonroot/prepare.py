@@ -21,6 +21,7 @@ files = {
     'omnigent-plugin/image-seed.json': '{"seeded":false}\n',
     'pi-paseo/state.json': '{"installationId":"synthetic-only","enabled":false}\n',
     'omnigent-plugin/state.json': '{"enabled":false}\n',
+    'pi-paseo/daemon/paseo.pid': '{"pid":99999999,"uid":0,"heartbeat":true,"piPaseoProtocol":"linux-flock-v1"}\n',
     'pi-paseo/daemon/server-id': 'synthetic-only\n',
     'pi-paseo/daemon/daemon-keypair.json': '{"fixture":"not-a-key"}\n',
     'home/.claude/.credentials.json': '{"fixture":"not-authenticated"}\n',

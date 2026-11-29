@@ -48,6 +48,9 @@ assert env['npm_config_cache'].startswith(env['HOME'] + '/')
 assert env['UV_CACHE_DIR'].startswith(env['HOME'] + '/')
 for name, record in manifest.items():
     file = data / name
+    if name == 'pi-paseo/daemon/paseo.pid':
+        assert not file.exists()
+        file, = file.parent.glob('.paseo.pid.root-migration-*')
     info = file.stat()
     if name in ('pi-paseo/state.json', 'omnigent-plugin/state.json'):
         saved = json.loads(file.read_text())

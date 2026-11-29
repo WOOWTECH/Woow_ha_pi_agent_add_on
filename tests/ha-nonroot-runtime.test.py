@@ -130,6 +130,32 @@ class Migration(unittest.TestCase):
         self.assertEqual(self.data.stat().st_uid, 0)
         self.assertEqual((self.data / 'settings.json').stat().st_uid, 0)
 
+    @unittest.skipUnless(os.getuid() == 0, 'root legacy-PID fixture is required separately in CI')
+    def test_absent_legacy_root_pid_is_retained_without_uid_forgery(self):
+        pidfile = self.data / 'pi-paseo/daemon/paseo.pid'
+        raw = json.dumps(dict(pid=99999999, uid=0, heartbeat=True, piPaseoProtocol='linux-flock-v1')).encode()
+        pidfile.write_bytes(raw)
+        pidfile.chmod(0o600)
+        original = pidfile.stat()
+        result = load().migrate(self.data)
+        self.assertTrue(result['legacyPidQuarantined'])
+        self.assertFalse(pidfile.exists())
+        retained, = pidfile.parent.glob('.paseo.pid.root-migration-*')
+        self.assertEqual(retained.read_bytes(), raw)
+        self.assertEqual(retained.stat().st_ino, original.st_ino)
+        self.assertEqual((retained.stat().st_uid, retained.stat().st_mode & 0o777), (1000, 0o600))
+        self.assertFalse(load().migrate(self.data)['legacyPidQuarantined'])
+
+    @unittest.skipUnless(os.getuid() == 0, 'root legacy-PID fixture is required separately in CI')
+    def test_present_legacy_pid_refuses_without_changing_data(self):
+        pidfile = self.data / 'pi-paseo/daemon/paseo.pid'
+        pidfile.write_text(json.dumps(dict(pid=os.getpid(), uid=0, heartbeat=True, piPaseoProtocol='linux-flock-v1')))
+        original = pidfile.stat()
+        with self.assertRaisesRegex(ValueError, 'legacy_root_pid_present'):
+            load().migrate(self.data)
+        self.assertEqual(pidfile.stat(), original)
+        self.assertEqual(self.data.stat().st_uid, 0)
+
     @unittest.skipUnless(os.getuid() == 0, 'root Store migration fixture is required separately in CI')
     def test_store_hook_requires_migration_and_rejects_wrong_owner(self):
         import hashlib

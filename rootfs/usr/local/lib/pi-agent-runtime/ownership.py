@@ -4,11 +4,13 @@ Run before any user service starts. No credential reads, copying, chmod, mount
 traversal or symlink following. A complete validation pass precedes changes;
 interrupted ownership changes can safely be resumed at the next boot.
 """
+import json
 import os
 from pathlib import Path
 import re
 import stat
 import sys
+import uuid
 
 UID = GID = 1000
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -34,6 +36,69 @@ def open_directory(path):
     except BaseException:
         os.close(fd)
         raise
+
+
+def quarantine_legacy_pid(root):
+    """Retain a stopped root daemon's coordination record without forging a UID.
+
+    The old process must be absent in this container's PID namespace. A present
+    or unverifiable PID refuses migration, even if apparently unrelated. Identity,
+    auth, history and the plugin's saved process-birth proof stay byte-identical.
+    """
+    state = daemon = None
+    try:
+        try:
+            state = os.open('pi-paseo', DIR_FLAGS, dir_fd=root)
+            daemon = os.open('daemon', DIR_FLAGS, dir_fd=state)
+            fd = os.open('paseo.pid', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=daemon)
+        except FileNotFoundError:
+            return False
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 65536:
+                raise ValueError('legacy_pid_unsafe')
+            raw = os.read(fd, 65537)
+        finally:
+            os.close(fd)
+        record = json.loads(raw)
+        if not isinstance(record, dict):
+            raise ValueError('legacy_pid_invalid')
+        if record.get('uid') != 0:
+            return False
+        pid = record.get('pid')
+        if (type(pid) is not int or pid <= 1 or record.get('heartbeat') is not True
+                or record.get('piPaseoProtocol') != 'linux-flock-v1'):
+            raise ValueError('legacy_pid_invalid')
+        try:
+            os.stat('/proc/' + str(pid))
+        except FileNotFoundError:
+            pass
+        else:
+            raise ValueError('legacy_root_pid_present')
+        # The previous container is stopped. Also refuse any already-running
+        # process that names this persistent daemon home in its environment.
+        home = b'PASEO_HOME=/data/pi-agent/pi-paseo/daemon'
+        for entry in Path('/proc').iterdir():
+            if not entry.name.isdecimal():
+                continue
+            try:
+                if home in (entry / 'environ').read_bytes().split(b'\0'):
+                    raise ValueError('legacy_daemon_still_running')
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+        current = os.stat('paseo.pid', dir_fd=daemon, follow_symlinks=False)
+        if (current.st_dev, current.st_ino, current.st_nlink, current.st_mtime_ns) != (
+                info.st_dev, info.st_ino, info.st_nlink, info.st_mtime_ns):
+            raise ValueError('legacy_pid_changed')
+        os.rename('paseo.pid', '.paseo.pid.root-migration-' + str(uuid.uuid4()),
+                  src_dir_fd=daemon, dst_dir_fd=daemon)
+        os.fsync(daemon)
+        return True
+    finally:
+        if daemon is not None:
+            os.close(daemon)
+        if state is not None:
+            os.close(state)
 
 
 def migrate(data=Path('/data/pi-agent'), *, mountpoints=None):
@@ -112,6 +177,8 @@ def migrate(data=Path('/data/pi-agent'), *, mountpoints=None):
         # same-device aliases. Never chown an inode with an unseen outside link.
         if any(group['seen'] != group['links'] for group in inventory.values()):
             raise ValueError('external_or_unknown_hardlink')
+        if os.getuid() == 0:
+            counts['legacyPidQuarantined'] = quarantine_legacy_pid(root)
         walk(root, True)
     finally:
         os.close(root)
