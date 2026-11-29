@@ -302,6 +302,11 @@ RUN cp "/tmp/$(< /tmp/pins/omnigent-plugin/archive)" /tmp/plugin.tgz \
 # official site. The same RUN then splits the runtime into two trees of hard
 # links (patches/split-paseo-runtime.mjs) for the two layers below.
 FROM piweb-builder AS paseo-builder
+# Numeric-UID runtime readback uses util-linux; no named user or root bypass.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends util-linux \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=pins /pins/agent-connect/ /tmp/pins/agent-connect/
 # Unpublished reviewable candidate: use the exact checked archive in this branch.
 # candidate-packages/ holds exactly one woowtech-pi-paseo-*.tgz (tests/versions.test.mjs
@@ -314,6 +319,11 @@ RUN echo "$(< /tmp/pins/agent-connect/sha256)  /tmp/paseo.tgz" | sha256sum --che
     && PI_PASEO_EXPECTED_VERSION="$(< /tmp/pins/agent-connect/version)" \
        PI_PASEO_EXPECTED_RUNTIME_REVISION="$(< /tmp/pins/agent-connect/runtime-revision)" \
        node /opt/patches/build-paseo.mjs \
+    # Generated code/receipts may be 0700/0600 after the root builder install.
+    # This tree contains public runtime bytes only, never a provider HOME.
+    && chmod -R a+rX,go-w /opt/woow/paseo-runtime /opt/woow/pi-paseo-plugin \
+    && setpriv --reuid=1000 --regid=1000 --clear-groups -- \
+       node --input-type=module -e 'import { runtimeReady } from "/opt/woow/pi-paseo-plugin/src/runtime-layout.mjs"; if (process.getuid() !== 1000 || !runtimeReady({runtimeDir:"/opt/woow/paseo-runtime"})) throw Error("nonroot public Paseo runtime readback failed"); console.log("PASS public runtimeReady uid=" + process.getuid());' \
     && node /opt/patches/split-paseo-runtime.mjs /opt/woow/pi-paseo-plugin /opt/woow/paseo-runtime /opt/woow/paseo-runtime-layers \
     && rm -rf /tmp/paseo.tgz /tmp/npm-cache
 

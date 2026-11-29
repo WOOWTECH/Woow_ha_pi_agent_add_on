@@ -20,6 +20,11 @@ for attempt in range(90):
 else:
     raise AssertionError('installed s6 Pi Web did not become healthy')
 
+audit = json.loads(Path('/tmp/ha-supervisor-requests.json').read_text())
+assert any(r == dict(method='GET', path='/addons/self/options/config', status=200) for r in audit), 'real base config dependency must execute'
+assert any(r == dict(method='POST', path='/addons/self/options', status=200) for r in audit), 'root bootstrap must retain Supervisor integration'
+assert not any(r['status'] != 200 for r in audit), audit
+
 services = {}
 for entry in Path('/proc').iterdir():
     if not entry.name.isdecimal():
@@ -41,7 +46,12 @@ for route in ('/omnigent/', '/paseo/'):
         assert reply.status == 200
 
 pid = services['/usr/local/lib/pi-paseo-ha/launch.mjs']
-env = dict(item.split('=', 1) for item in Path(f'/proc/{pid}/environ').read_bytes().decode().split('\0') if '=' in item)
+# Read private process state as its own UID; do not grant container SYS_PTRACE.
+reader = subprocess.run(['/usr/local/bin/pi-agent-as-user', '/usr/bin/python3', '-I', '-c',
+    "import json,pathlib,sys; print(json.dumps(dict(s.split('=',1) for s in pathlib.Path('/proc/'+sys.argv[1]+'/environ').read_bytes().decode().split('\\0') if '=' in s)))", str(pid)],
+    text=True, capture_output=True, timeout=10)
+assert reader.returncode == 0, reader.stderr
+env = json.loads(reader.stdout)
 assert env['HOME'] == '/data/pi-agent/home'
 assert env['PI_CODING_AGENT_DIR'] == '/data/pi-agent'
 assert env['npm_config_cache'].startswith(env['HOME'] + '/')
@@ -123,5 +133,5 @@ finally:
 
 # Repeat migration after startup writers stop in the host script, not here.
 print(json.dumps(dict(success=True, serviceUids={name: 1000 for name in services},
-    preservedFiles=len(manifest), disabledPreserved=True, rootGuardRetained=True,
+    preservedFiles=len(manifest), disabledPreserved=True, rootGuardRetained=True, supervisorFixture=True,
     officialCliInitialized=True, loggedIn=False, modelCalls=0, child=child_receipt)))

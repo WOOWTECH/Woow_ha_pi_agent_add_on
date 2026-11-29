@@ -67,4 +67,4 @@ try {
   clearTimeout(timer); controller.abort(); releasePrompt(); query.close();
 }
 console.log(JSON.stringify({ uid: process.getuid(), terminalUid: 1000, nativeWriterUid: native.uid,
-  omnigentUid: 1000, providerUid, officialProviderInitialized: true, cachesWritable: true, modelCalls: 0 }));
+  omnigentUid: 1000, providerUid, officialProviderInitialized: true, publicRuntimeReady: true, cachesWritable: true, modelCalls: 0 }));

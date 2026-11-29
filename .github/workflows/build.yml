@@ -229,7 +229,9 @@ jobs:
       with:
         node-version: 22
     - name: Nonroot ownership migration and real service-user boundary
-      run: sudo -n python3 -I -B tests/ha-nonroot-runtime.test.py --require-root
+      run: |
+        sudo -n python3 -I -B tests/ha-nonroot-runtime.test.py --require-root
+        python3 -I -B tests/ha-nonroot-supervisor.test.py
     - name: Native maintenance source and upgrade-hook fixtures
       run: |
         python3 -B tests/native-maintenance-integration.test.py

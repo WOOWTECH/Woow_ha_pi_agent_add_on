@@ -1,9 +1,25 @@
 """CI image entrypoint: only synthetic data on the disposable /data tmpfs."""
 import json
 import os
+import socket
+import subprocess
+import time
 from pathlib import Path
 
 assert os.getuid() == 0
+# The unmodified HA base needs the Supervisor config endpoint before our own
+# init dependency can run. Keep /init as PID 1 and supply its real dependency.
+os.environ['SUPERVISOR_TOKEN'] = 'offline-supervisor-fixture'
+os.environ['TZ'] = 'Etc/UTC'
+subprocess.Popen(['/usr/bin/python3', '-I', '-B', '/ha-nonroot/supervisor.py'])
+for _ in range(100):
+    try:
+        with socket.create_connection(('127.0.0.1', 80), timeout=0.1):
+            break
+    except OSError:
+        time.sleep(0.05)
+else:
+    raise RuntimeError('loopback Supervisor fixture did not bind')
 if Path('/data/options.json').exists():
     assert Path('/data/.ha-nonroot-manifest.json').is_file(), 'refuse non-fixture data'
     os.execv('/init', ['/init'])

@@ -11,7 +11,8 @@ Pi Web → Paseo → Omnigent → provider／原生 worker／瀏覽器終端機�
 共用啟動器清除附加群組與 capabilities，設定 no-new-privileges；沒有 sudo。
 共享 MCP／skills 初始化也在降權後執行。npm、uv 與 XDG cache 都放在此 HOME。
 影像內的 npm、Python、uv、CLI 與套件仍由 root 安裝並供一般使用者讀取／執行；
-執行期間的安裝只可寫入使用者 HOME。既有 Supervisor 環境整合維持原路徑。
+split 前只將公開 runtime 程式碼／receipt 正規化為 `a+rX,go-w`，並以數字 UID 1000
+實際檢查 `runtimeReady`；不改套件位元組或使用者資料。執行期間的安裝只可寫入使用者 HOME。既有 Supervisor 環境整合維持原路徑。
 
 root 僅負責 s6、nginx，以及啟動前的 Supervisor 選項、時區與維護作業。
 `pi-agent-init` 是 Pi Web 與 video-tools-init 共同的必要前置作業；
@@ -58,7 +59,8 @@ root 僅負責 s6、nginx，以及啟動前的 Supervisor 選項、時區與維�
 
 CI 以純合成資料測試 root→1000 的所有權、位元組、inode、mtime、0600 權限、
 身分／停用／歷史／憑證保留，以及拒絕跨範圍操作。兩個架構的最終已安裝映像
-均在 `--network none` 中啟動真正的 s6/Pi Web，再以同一資料 volume 重啟，
+均在 `--network none` 中以只監聽 loopback 的精確 Supervisor fixture
+供應 base image 必要的 options/config 與固定 metadata，啟動真正的 s6/Pi Web，再以同一資料 volume 重啟，
 檢查三層 launcher／Next 程序 UID、node-pty login shell、原生 PID writer、
 Omnigent Python 及快取寫入。
 
