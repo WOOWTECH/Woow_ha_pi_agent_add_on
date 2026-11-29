@@ -10,15 +10,23 @@
 #      chat UI stays useful even if the video pipeline can't be built. Errors
 #      surface in the addon Logs tab and users can retry by clearing the
 #      sentinel and restarting the addon.
-#   3. Parallel with pi-web.  This oneshot has NO dependencies.d entry from
-#      pi-web/nginx, so all three services start together and pi-web is up
-#      in <5s even during a cold Chromium download.
+#   3. Parallel with pi-web after their shared pi-agent-init dependency.
+#      Pi Web never waits for a cold Chromium download.
 #   4. Persistent.  Everything lands under /data/pi-agent (per-addon mount
 #      that survives addon updates + is captured by HA snapshots — minus the
 #      opt-out entries in config.yaml backup_exclude).
 # ------------------------------------------------------------------------------
 set -e
 exec 2>&1
+# bashio and Supervisor environment are loaded once, then all data writes and
+# installers run as the same persistent user as Pi Web. Never re-enter root.
+if [ "$(id -u)" -eq 0 ]; then
+  export HOME=/data/pi-agent/home
+  export npm_config_cache="${HOME}/.cache/npm" UV_CACHE_DIR="${HOME}/.cache/uv" XDG_CACHE_HOME="${HOME}/.cache"
+  exec /usr/local/bin/pi-agent-as-user bashio "$0" "$@"
+fi
+[ "$(id -u)" -eq 1000 ] || exit 1
+umask 077
 
 DATA=/data/pi-agent
 VENV="${DATA}/venv"

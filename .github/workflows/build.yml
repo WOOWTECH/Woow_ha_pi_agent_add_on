@@ -127,6 +127,23 @@ jobs:
         bash tests/verify-final-maintenance.sh "$CONTEXT" "$ARCH" \
           "ghcr.io/woowtech/woow-ha-pi-agent-${ARCH}:${VERSION}" \
           "$BUILD_ACTION_IMAGE_ID" "$BUILD_ACTION_DIGEST" "$GITHUB_SHA"
+    - name: Verify installed s6 nonroot runtime without provider turns
+      if: github.event_name == 'pull_request'
+      timeout-minutes: 7
+      env:
+        CONTEXT: ${{ steps.local-context.outputs.context }}
+        ARCH: ${{ matrix.arch }}
+        IMAGE_ID: ${{ steps.addon-image.outputs.imageid }}
+      run: bash tests/verify-final-nonroot.sh "$IMAGE_ID" "$CONTEXT" "$ARCH"
+    - name: Retain nonroot runtime evidence
+      if: always() && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ha-nonroot-runtime-${{ matrix.arch }}
+        path: |
+          ${{ runner.temp }}/ha-nonroot-${{ matrix.arch }}*.json
+          ${{ runner.temp }}/ha-nonroot-${{ matrix.arch }}.log
+        if-no-files-found: warn
     - name: Retain final-image maintenance readback
       if: always() && github.event_name == 'pull_request'
       uses: actions/upload-artifact@v4
@@ -211,6 +228,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: 22
+    - name: Nonroot ownership migration and real service-user boundary
+      run: sudo -n python3 -I -B tests/ha-nonroot-runtime.test.py --require-root
     - name: Native maintenance source and upgrade-hook fixtures
       run: |
         python3 -B tests/native-maintenance-integration.test.py

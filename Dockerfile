@@ -464,6 +464,10 @@ RUN PINS=/usr/local/share/woow-ha-pi-agent/versions.json \
     && CLAUDE_BINARY_BYTES="$(stat -c %s /opt/pi-clis/claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe)" \
     && test $((CLAUDE_TREE_BYTES - CLAUDE_BINARY_BYTES)) -le $((16 * 1024 * 1024))
 
+# Fixed identity across image upgrades; persistent HOME is never copied from root.
+RUN groupadd --gid 1000 piagent \
+    && useradd --uid 1000 --gid 1000 --home-dir /data/pi-agent/home --no-create-home --shell /bin/bash piagent
+
 COPY rootfs/ /
 COPY tests/omnigent-image-smoke.mjs /tmp/omnigent-image-smoke.mjs
 COPY tests/sessions-http-json-acceptance.mjs /tmp/sessions-http-json-acceptance.mjs
@@ -479,6 +483,9 @@ RUN chmod +x \
       /etc/s6-overlay/s6-rc.d/pi-web/run \
       /etc/s6-overlay/s6-rc.d/nginx/run \
       /etc/s6-overlay/scripts/video-tools-init \
+      /etc/s6-overlay/scripts/pi-agent-init \
+      /usr/local/bin/pi-agent-as-user \
+      /usr/local/lib/pi-agent-runtime/start \
       /usr/local/bin/pi \
       /usr/local/bin/claude \
       /usr/local/bin/codex \

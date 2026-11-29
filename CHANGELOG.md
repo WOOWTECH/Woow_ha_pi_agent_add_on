@@ -1,5 +1,12 @@
 ## 0.15.29
 
+## 0.15.30
+
+- Pi Web、Paseo、provider、原生 worker 與終端機改以固定 UID/GID 1000 執行，保留官方 Claude root guard。
+- 啟動前只移轉私有 `/data/pi-agent` 所有權，保留身分、憑證、停用狀態、MCP 與歷史；外部掛載不變。
+- 共享資源與影音初始化同步降權，加入實際啟動與重啟的雙架構離線 CI。詳細移轉及回復方式見 `docs/NONROOT_RUNTIME.md`。
+- Agent Connect 0.1.28／Omnigent 0.3.43 配對封存檔、官方 Paseo 0.18.1 與來源 pin 不變。
+
 - 內建 Agent Connect 0.1.28 與 Omnigent 0.3.43 正式版：官方 Paseo daemon 升到 0.18.1；Tasks 內建外掛重新編譯，帶進繁中用語、觸控與螢幕閱讀器標籤、看板選取狀態等修正；從 Agent Connect 0.1.4–0.1.23 升級時，不再把原本關閉的 Paseo 打開。
 
 - Bundle the Agent Connect 0.1.28 GitHub Release archive (SHA-256 `da94791ed9dad247766b5e2821736726926e78a1e747c0b90df2dbfc207f59e0`; adapter `22d3a604d0c3ddc9305afe07f9f68524bec906fddb16636c08ac2783b4442a6c`, byte-identical to 0.1.27) and the Omnigent 0.3.43 GitHub Release archive (SHA-256 `a6a30b4f1180ab9f4efae91bda63a2d94cda0ee60e2714e8422addef3478e420`; combined patch `8d55d6824307023eed5ead7fa89080650d3981fae1746378db9a400fab8a9632`, unchanged). Omnigent 0.3.43 is 0.3.42's code with its combined adapter metadata naming Agent Connect 0.1.28; its installer refuses any other Agent Connect version, so the two archives move together.
