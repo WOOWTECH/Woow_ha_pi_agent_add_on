@@ -476,7 +476,11 @@ RUN PINS=/usr/local/share/woow-ha-pi-agent/versions.json \
 
 # Fixed identity across image upgrades; persistent HOME is never copied from root.
 RUN groupadd --gid 1000 piagent \
-    && useradd --uid 1000 --gid 1000 --home-dir /data/pi-agent/home --no-create-home --shell /bin/bash piagent
+    && useradd --uid 1000 --gid 1000 --home-dir /data/pi-agent/home --no-create-home --shell /bin/bash piagent \
+    && install -d -o 1000 -g 1000 -m 0700 /var/cache/pi-agent-next \
+    && test ! -e /opt/piweb-source/package/.next/cache \
+    && test ! -L /opt/piweb-source/package/.next/cache \
+    && ln -s /var/cache/pi-agent-next /opt/piweb-source/package/.next/cache
 
 COPY rootfs/ /
 COPY tests/omnigent-image-smoke.mjs /tmp/omnigent-image-smoke.mjs

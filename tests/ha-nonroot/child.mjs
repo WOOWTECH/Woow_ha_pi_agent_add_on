@@ -12,10 +12,51 @@ assert.deepEqual(process.getgroups().filter(g => g !== 1000), []);
 const status = fs.readFileSync('/proc/self/status', 'utf8');
 assert.match(status, /CapEff:\s+0000000000000000/);
 assert.match(status, /NoNewPrivs:\s+1/);
+process.umask(0o077); // Same private-file policy as the installed service entrypoint.
 for (const key of ['npm_config_cache', 'UV_CACHE_DIR']) {
   const file = path.join(process.env[key], 'ci-write'); fs.writeFileSync(file, 'fixture'); fs.unlinkSync(file);
 }
 const require = createRequire('/usr/local/lib/node_modules/@agegr/pi-web/package.json');
+// Exercise the installed Next disk writer, with memory caching disabled. A
+// homepage 200 does not exercise the fetch cache's mkdir/writeFile contract.
+const { default: FileSystemCache } = require('next/dist/server/lib/incremental-cache/file-system-cache');
+const { CachedRouteKind, IncrementalCacheKind } = require('next/dist/server/response-cache');
+const piweb = fs.realpathSync('/usr/local/lib/node_modules/@agegr/pi-web');
+for (const directory of [piweb, path.join(piweb, '.next'), path.join(piweb, '.next/server')]) {
+  const info = fs.statSync(directory);
+  assert.equal(info.uid, 0, 'built code stays root owned');
+  assert.equal(info.mode & 0o022, 0, 'built code is not writable by runtime user');
+}
+const cacheLink = path.join(piweb, '.next/cache');
+assert.ok(fs.lstatSync(cacheLink).isSymbolicLink());
+assert.equal(fs.realpathSync(cacheLink), '/var/cache/pi-agent-next');
+assert.equal(fs.statSync(cacheLink).uid, 1000);
+assert.equal(fs.statSync(cacheLink).mode & 0o777, 0o700);
+const cacheOptions = {
+  fs: { ...fs.promises, existsSync: fs.existsSync, readFileSync: fs.readFileSync,
+    mkdir: directory => fs.promises.mkdir(directory, { recursive: true }) },
+  serverDistDir: path.join(piweb, '.next/server'), flushToDisk: true,
+  maxMemoryCacheSize: 0, revalidatedTags: [],
+};
+assert.equal(FileSystemCache.memoryCache, undefined);
+const cacheKey = `ha-nonroot-${process.pid}`;
+const cacheFile = path.join(cacheLink, 'fetch-cache', cacheKey);
+const cacheValue = { kind: CachedRouteKind.FETCH, data: {
+  headers: {}, body: 'offline-next-cache-fixture', status: 200, url: 'http://127.0.0.1/fixture',
+}, revalidate: 60 };
+try {
+  await new FileSystemCache(cacheOptions).set(cacheKey, cacheValue, { fetchCache: true, tags: [] });
+  const info = fs.statSync(cacheFile);
+  assert.equal(info.uid, 1000);
+  assert.equal(info.gid, 1000);
+  assert.equal(info.mode & 0o077, 0, 'cache follows runtime umask');
+  assert.equal(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).data.body, cacheValue.data.body);
+  const readback = await new FileSystemCache(cacheOptions).get(cacheKey,
+    { kind: IncrementalCacheKind.FETCH, tags: [], softTags: [] });
+  assert.equal(readback.value.data.body, cacheValue.data.body);
+} finally {
+  fs.rmSync(cacheFile, { force: true });
+}
 const pty = require('node-pty');
 const terminal = pty.spawn('/bin/bash', ['-lc', 'id -u; printf "HOME=%s\\n" "$HOME"'], { env: process.env, cwd: process.env.HOME });
 let output = '';
@@ -67,4 +108,5 @@ try {
   clearTimeout(timer); controller.abort(); releasePrompt(); query.close();
 }
 console.log(JSON.stringify({ uid: process.getuid(), terminalUid: 1000, nativeWriterUid: native.uid,
-  omnigentUid: 1000, providerUid, officialProviderInitialized: true, publicRuntimeReady: true, cachesWritable: true, modelCalls: 0 }));
+  omnigentUid: 1000, providerUid, officialProviderInitialized: true, publicRuntimeReady: true,
+  cachesWritable: true, nextCacheUid: 1000, nextCacheDiskRoundtrip: true, codeOwnerUid: 0, modelCalls: 0 }));

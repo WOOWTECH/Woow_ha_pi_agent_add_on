@@ -10,6 +10,8 @@ Agent Connect 0.1.28、Omnigent 0.3.43、官方 daemon 0.18.1 及全部封存檔
 Pi Web → Paseo → Omnigent → provider／原生 worker／瀏覽器終端機繼承此身分。
 共用啟動器清除附加群組與 capabilities，設定 no-new-privileges；沒有 sudo。
 共享 MCP／skills 初始化也在降權後執行。npm、uv 與 XDG cache 都放在此 HOME。
+Next 的 `.next/cache` 連至容器內 UID/GID 1000、0700 的 `/var/cache/pi-agent-next`；
+此可重建快取不含帳號資料，其他建置程式碼維持 root 所有且不可由 runtime 寫入。
 影像內的 npm、Python、uv、CLI 與套件仍由 root 安裝並供一般使用者讀取／執行；
 split 前只將公開 runtime 程式碼／receipt 正規化為 `a+rX,go-w`，並以數字 UID 1000
 實際檢查 `runtimeReady`；不改套件位元組或使用者資料。執行期間的安裝只可寫入使用者 HOME。既有 Supervisor 環境整合維持原路徑。
@@ -62,7 +64,8 @@ CI 以純合成資料測試 root→1000 的所有權、位元組、inode、mtime
 均在 `--network none` 中以只監聽 loopback 的精確 Supervisor fixture
 供應 base image 必要的 options/config 與固定 metadata，啟動真正的 s6/Pi Web，再以同一資料 volume 重啟，
 檢查三層 launcher／Next 程序 UID、node-pty login shell、原生 PID writer、
-Omnigent Python 及快取寫入。
+Omnigent Python 及快取寫入。已安裝 Next 的 `FileSystemCache` 使用 `flushToDisk`
+且停用記憶體 cache，實際寫入、以新實例讀回並檢查 UID/GID、權限與 root 程式碼所有權。
 
 官方 Claude provider 的 `claudeQuery` 實際啟動 SDK 子程序並檢查 UID；
 另檢查原始 CLI 的 initialize。兩者只初始化，沒有 prompt 或 model turn。

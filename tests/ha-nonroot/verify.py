@@ -36,6 +36,7 @@ for entry in Path('/proc').iterdir():
                 status = (entry / 'status').read_text()
                 uid = next(line for line in status.splitlines() if line.startswith('Uid:')).split()[1:]
                 assert uid == ['1000'] * 4, (name, uid)
+                assert 'Umask:\t0077' in status, (name, 'private service umask')
                 services[name] = int(entry.name)
     except (FileNotFoundError, ProcessLookupError):
         pass
