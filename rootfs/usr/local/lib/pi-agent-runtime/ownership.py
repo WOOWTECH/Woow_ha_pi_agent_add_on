@@ -44,6 +44,7 @@ def migrate(data=Path('/data/pi-agent'), *, mountpoints=None):
     root = open_directory(data)
     device = os.fstat(root).st_dev
     counts = {'visited': 0, 'changed': 0}
+    inventory, changed_inodes = {}, set()
 
     def check(info, *, directory=False):
         if info.st_dev != device:
@@ -52,12 +53,18 @@ def migrate(data=Path('/data/pi-agent'), *, mountpoints=None):
             raise ValueError('unexpected_owner')
         if info.st_mode & (stat.S_ISUID | stat.S_ISGID):
             raise ValueError('privileged_mode')
-        if not directory and info.st_nlink != 1:
-            raise ValueError('hardlink')
 
     def change(fd, apply):
         info = os.fstat(fd)
         check(info, directory=stat.S_ISDIR(info.st_mode))
+        key = (info.st_dev, info.st_ino)
+        if not stat.S_ISDIR(info.st_mode):
+            expected = inventory[key]
+            if info.st_nlink != expected['links']:
+                raise ValueError('hardlink_changed')
+            if key in changed_inodes:
+                return
+            changed_inodes.add(key)
         if apply:
             counts['visited'] += 1
             if (info.st_uid, info.st_gid) != (UID, GID):
@@ -87,14 +94,24 @@ def migrate(data=Path('/data/pi-agent'), *, mountpoints=None):
                     raise ValueError('entry_changed')
                 if stat.S_ISDIR(current.st_mode):
                     walk(child, apply, depth + 1)
+                elif apply:
+                    change(child, True)
                 else:
-                    change(child, apply)
+                    key = (current.st_dev, current.st_ino)
+                    group = inventory.setdefault(key, {'links': current.st_nlink, 'seen': 0})
+                    if group['links'] != current.st_nlink:
+                        raise ValueError('hardlink_changed')
+                    group['seen'] += 1
             finally:
                 os.close(child)
         change(fd, apply)
 
     try:
         walk(root, False)
+        # Every link must be accounted for inside this private tree, including
+        # same-device aliases. Never chown an inode with an unseen outside link.
+        if any(group['seen'] != group['links'] for group in inventory.values()):
+            raise ValueError('external_or_unknown_hardlink')
         walk(root, True)
     finally:
         os.close(root)

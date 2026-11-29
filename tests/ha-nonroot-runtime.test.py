@@ -74,6 +74,27 @@ class Migration(unittest.TestCase):
         self.assertEqual(outside.stat(), before)
         self.assertTrue((self.data / 'external-link').is_symlink())
 
+    def test_closed_internal_hardlinks_keep_inode_bytes_modes_and_are_idempotent(self):
+        original = self.data / 'auth.json'
+        alias = self.data / 'home/credential-alias'
+        os.link(original, alias)
+        info = original.stat()
+        original_inode = info.st_ino
+        migrate = load().migrate
+        first = migrate(self.data)
+        first_state = original.stat()
+        second = migrate(self.data)
+        self.assertEqual(second['changed'], 0)
+        self.assertEqual(original.stat(), first_state)
+        self.assertEqual(alias.stat(), first_state)
+        self.assertEqual((first_state.st_ino, first_state.st_nlink), (original_inode, 2))
+        self.assertEqual((first_state.st_uid, first_state.st_gid), (1000, 1000))
+        self.assertEqual((first_state.st_mode, first_state.st_mtime_ns), (info.st_mode, info.st_mtime_ns))
+        self.assertEqual(alias.read_bytes(), self.files['auth.json'])
+        # Unique file inodes + directories, not both aliases of the same inode.
+        directories = sum(p.is_dir() for p in self.data.rglob('*')) + 1
+        self.assertEqual(first['visited'], len(self.files) + directories)
+
     def test_hardlink_refuses_before_any_ownership_mutation(self):
         file = self.data / 'auth.json'
         os.link(file, self.base / 'external-hardlink')

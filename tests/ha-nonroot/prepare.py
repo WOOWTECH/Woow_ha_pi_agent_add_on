@@ -37,6 +37,12 @@ for name, payload in files.items():
     p.chmod(0o600)
     os.utime(p, ns=(1234567890000000000, 1234567890000000000))
     manifest[name] = dict(payload=payload, mode=0o600, ino=p.stat().st_ino, mtime=p.stat().st_mtime_ns)
+# Legitimate package-manager hard links, closed within the private tree.
+for name in ('omnigent-plugin/internal-link-a', 'omnigent-plugin/internal-link-b'):
+    p = data / name
+    source = data / 'auth.json'
+    os.link(source, p)
+    manifest[name] = dict(payload=source.read_text(), mode=0o600, ino=source.stat().st_ino, mtime=source.stat().st_mtime_ns)
 # Avoid downloads; a venv python symlink is an existing cache, not authentication.
 venv = data / 'venv/bin'
 venv.mkdir(parents=True)

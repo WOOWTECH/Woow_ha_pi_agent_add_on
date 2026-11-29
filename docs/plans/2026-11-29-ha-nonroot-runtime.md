@@ -10,7 +10,7 @@
 
 ### Task 1: Runtime boundary and migration
 
-- Add `rootfs/usr/local/lib/pi-agent-runtime/ownership.py`: validate the entire private tree before mutations; reject symlink root, nested mounts, foreign owners, special files, and hard-linked regular files. Change only root-owned objects to UID/GID 1000 through no-follow descriptors; preserve modes and bytes. Leave symlink targets untouched.
+- Add `rootfs/usr/local/lib/pi-agent-runtime/ownership.py`: validate the entire private tree before mutations; reject symlink root, nested mounts, foreign owners, special files, and unaccounted hard links; allow fully inventoried internal inode groups. Change only root-owned objects to UID/GID 1000 through no-follow descriptors; preserve modes and bytes. Leave symlink targets untouched.
 - Extract root administration from `rootfs/etc/s6-overlay/s6-rc.d/pi-web/run` into `rootfs/etc/s6-overlay/scripts/pi-agent-init` and wire a oneshot dependency for Pi Web and video.
 - Add `rootfs/usr/local/bin/pi-agent-as-user` as the common `setpriv` boundary, with cleared groups, no new privileges, and no capabilities. Place shared-state seed and skills migration after this boundary. Set persistent npm/uv caches under HOME.
 - Create the fixed passwd/group account in `Dockerfile`, preserve every source/archive pin, bump only addon version to 0.15.30 and document migration/rollback.

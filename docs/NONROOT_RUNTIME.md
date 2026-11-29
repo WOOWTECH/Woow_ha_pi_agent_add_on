@@ -30,8 +30,12 @@ root 僅負責 s6、nginx，以及啟動前的 Supervisor 選項、時區與維�
 
 移轉器使用不跟隨 symlink 的 descriptor，完整驗證後才變更所有權，不跨裝置，
 並拒絕 `/data/pi-agent` 本身或樹內的 mount（包含同裝置 bind mount）、
-多重 hard link、setuid/setgid、非預期 UID/GID、特殊檔案；兩個 HA bridge 的
+未能完整清點的 hard link、setuid/setgid、非預期 UID/GID、特殊檔案；兩個 HA bridge 的
 已知殘留 socket 交由原 bridge 取代。symlink 的目標不會被讀取或更改。
+合法的私有樹內 hard link 會先按 device/inode 完整清點，要求觀察到的路徑數
+等於 `st_nlink`；每個 inode 只 chown 一次，保留共同 inode、內容與模式，
+不複製或拆散憑證／套件的共用連結。含外部或未知 alias 的 inode 在任何所有權
+變更前拒絕。
 `/config`、`/share`、`/data/options.json`、其他掛載、`/root` 均不在移轉範圍。
 
 若自訂資料中存在上述情形，bootstrap 會以固定錯誤碼拒絕啟動，保留資料。
