@@ -8,7 +8,6 @@ import time
 import urllib.request
 
 assert os.getuid() == 0
-manifest = json.loads(Path('/data/.ha-nonroot-manifest.json').read_text())
 data = Path('/data/pi-agent')
 for attempt in range(90):
     try:
@@ -20,6 +19,10 @@ for attempt in range(90):
 else:
     raise AssertionError('installed s6 Pi Web did not become healthy')
 
+# docker exec can start while PID 1 is still preparing the loopback fixture.
+# A healthy real service proves prepare/seed and root init have completed;
+# only then read the mandatory manifest (also on the non-reseeded restart).
+manifest = json.loads(Path('/data/.ha-nonroot-manifest.json').read_text())
 audit = json.loads(Path('/tmp/ha-supervisor-requests.json').read_text())
 assert any(r == dict(method='GET', path='/addons/self/options/config', status=200) for r in audit), 'real base config dependency must execute'
 assert any(r == dict(method='POST', path='/addons/self/options', status=200) for r in audit), 'root bootstrap must retain Supervisor integration'
