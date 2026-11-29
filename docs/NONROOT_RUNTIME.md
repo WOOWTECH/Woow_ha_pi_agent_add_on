@@ -66,6 +66,13 @@ CI 以純合成資料測試 root→1000 的所有權、位元組、inode、mtime
 檢查三層 launcher／Next 程序 UID、node-pty login shell、原生 PID writer、
 Omnigent Python 及快取寫入。已安裝 Next 的 `FileSystemCache` 使用 `flushToDisk`
 且停用記憶體 cache，實際寫入、以新實例讀回並檢查 UID/GID、權限與 root 程式碼所有權。
+此 s6 原檔保留 fixture 將三個套件（含 shared-runtime）明確設為 disabled，
+對 custom MCP、auth、身分與歷史維持嚴格原檔比對。另一個獨立合成 HOME/data
+以同映像原版 shared-state helper／SDK 驗證 enabled：只新增預期 memory entry，
+保留 custom MCP、以 UID 1000 寫入，並連續初始化兩次檢查穩定性。
+健康、marker、實際 UID/GID／capabilities／no-new-privileges、無授權與 root guard
+是硬前置條件；通過後各 seam 分別記錄，普通失敗仍收齊其餘 seam 與重啟證據，
+任一失敗最終仍非零退出。硬前置條件失敗立即停止，不啟動後續 probes。
 
 官方 Claude provider 的 `claudeQuery` 實際啟動 SDK 子程序並檢查 UID；
 另檢查原始 CLI 的 initialize。兩者只初始化，沒有 prompt 或 model turn。

@@ -1,4 +1,4 @@
-"""CI image entrypoint: only synthetic data on the disposable /data tmpfs."""
+"""CI image entrypoint: only synthetic data on the owned disposable /data volume."""
 import json
 import os
 import socket
@@ -20,6 +20,10 @@ for _ in range(100):
         time.sleep(0.05)
 else:
     raise RuntimeError('loopback Supervisor fixture did not bind')
+# A docker stop/start keeps Bashio's config cache on this container filesystem.
+# Invalidate only this fixture dependency via the installed public Bashio API,
+# so every boot must actually use the freshly started authenticated Supervisor.
+subprocess.run(['/usr/bin/bashio', '/ha-nonroot/reset-supervisor-cache.sh'], check=True)
 if Path('/data/options.json').exists():
     assert Path('/data/.ha-nonroot-manifest.json').is_file(), 'refuse non-fixture data'
     os.execv('/init', ['/init'])
@@ -29,7 +33,7 @@ data.mkdir(mode=0o755)
 files = {
     'auth.json': '{}\n',
     'models.json': '{"providers":{}}\n',
-    'mcp.json': '{"mcpServers":{}}\n',
+    'mcp.json': '{"userSentinel":"synthetic-only","mcpServers":{"custom_fixture":{"command":"/bin/false","args":["synthetic-only"]}}}\n',
     'settings.json': json.dumps({'packages': [
         {'source': '/opt/woow/pi-paseo-plugin', 'extensions': []},
         {'source': '/opt/woow/pi-omnigent-plugin', 'extensions': []},
@@ -38,6 +42,7 @@ files = {
     'omnigent-plugin/image-seed.json': '{"seeded":false}\n',
     'pi-paseo/state.json': '{"installationId":"synthetic-only","enabled":false}\n',
     'omnigent-plugin/state.json': '{"enabled":false}\n',
+    'shared-runtime/distribution-seed.json': '{"schema":1,"status":"disabled","source":"/opt/woow/pi-agent-shared-runtime"}\n',
     'pi-paseo/daemon/paseo.pid': '{"pid":99999999,"uid":0,"heartbeat":true,"piPaseoProtocol":"linux-flock-v1"}\n',
     'pi-paseo/daemon/server-id': 'synthetic-only\n',
     'pi-paseo/daemon/daemon-keypair.json': '{"fixture":"not-a-key"}\n',
