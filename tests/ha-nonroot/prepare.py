@@ -32,7 +32,8 @@ files = {
     'mcp.json': '{"mcpServers":{}}\n',
     'settings.json': json.dumps({'packages': [
         {'source': '/opt/woow/pi-paseo-plugin', 'extensions': []},
-        {'source': '/opt/woow/pi-omnigent-plugin', 'extensions': []}]}),
+        {'source': '/opt/woow/pi-omnigent-plugin', 'extensions': []},
+        {'source': '/opt/woow/pi-agent-shared-runtime', 'extensions': []}]}),
     'pi-paseo/image-seed.json': '{"seeded":false}\n',
     'omnigent-plugin/image-seed.json': '{"seeded":false}\n',
     'pi-paseo/state.json': '{"installationId":"synthetic-only","enabled":false}\n',
