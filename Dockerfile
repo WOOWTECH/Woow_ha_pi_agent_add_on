@@ -116,6 +116,7 @@ RUN set -euo pipefail; \
     test "$(git -C "$ROOT" rev-parse HEAD)" = "$PINNED_SOURCE_COMMIT"; \
     echo "$(node -p 'require("/opt/patches/pi-web-source/build-pins.json").patchSha256')  /opt/pi-web-source/pi-web-0.12.0-next-16.4.6.patch" | sha256sum -c -; \
     git -C "$ROOT" apply /opt/pi-web-source/pi-web-0.12.0-next-16.4.6.patch; \
+    git -C "$ROOT" apply /opt/pi-web-source/preview-rotation.patch; \
     echo "$(node -p 'require("/opt/patches/pi-web-source/build-pins.json").patchedPackageJsonSha256')  $ROOT/package.json" | sha256sum -c -; \
     echo "$(node -p 'require("/opt/patches/pi-web-source/build-pins.json").patchedPackageLockSha256')  $ROOT/package-lock.json" | sha256sum -c -; \
     node -e 'const p=require(process.argv[1]); if(p.version!==process.argv[2]||p.dependencies.next!=="16.4.6"||p.devDependencies["eslint-config-next"]!=="16.4.6")process.exit(1)' "$ROOT/package.json" "$PI_WEB_VERSION"; \
@@ -302,6 +303,11 @@ RUN cp "/tmp/$(< /tmp/pins/omnigent-plugin/archive)" /tmp/plugin.tgz \
 # official site. The same RUN then splits the runtime into two trees of hard
 # links (patches/split-paseo-runtime.mjs) for the two layers below.
 FROM piweb-builder AS paseo-builder
+# Numeric-UID runtime readback uses util-linux; no named user or root bypass.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends util-linux \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=pins /pins/agent-connect/ /tmp/pins/agent-connect/
 # Unpublished reviewable candidate: use the exact checked archive in this branch.
 # candidate-packages/ holds exactly one woowtech-pi-paseo-*.tgz (tests/versions.test.mjs
@@ -314,6 +320,11 @@ RUN echo "$(< /tmp/pins/agent-connect/sha256)  /tmp/paseo.tgz" | sha256sum --che
     && PI_PASEO_EXPECTED_VERSION="$(< /tmp/pins/agent-connect/version)" \
        PI_PASEO_EXPECTED_RUNTIME_REVISION="$(< /tmp/pins/agent-connect/runtime-revision)" \
        node /opt/patches/build-paseo.mjs \
+    # Generated code/receipts may be 0700/0600 after the root builder install.
+    # This tree contains public runtime bytes only, never a provider HOME.
+    && chmod -R a+rX,go-w /opt/woow/paseo-runtime /opt/woow/pi-paseo-plugin \
+    && setpriv --reuid=1000 --regid=1000 --clear-groups -- \
+       node --input-type=module -e 'import { runtimeReady } from "/opt/woow/pi-paseo-plugin/src/runtime-layout.mjs"; if (process.getuid() !== 1000 || !runtimeReady({runtimeDir:"/opt/woow/paseo-runtime"})) throw Error("nonroot public Paseo runtime readback failed"); console.log("PASS public runtimeReady uid=" + process.getuid());' \
     && node /opt/patches/split-paseo-runtime.mjs /opt/woow/pi-paseo-plugin /opt/woow/paseo-runtime /opt/woow/paseo-runtime-layers \
     && rm -rf /tmp/paseo.tgz /tmp/npm-cache
 
@@ -464,6 +475,19 @@ RUN PINS=/usr/local/share/woow-ha-pi-agent/versions.json \
     && CLAUDE_BINARY_BYTES="$(stat -c %s /opt/pi-clis/claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe)" \
     && test $((CLAUDE_TREE_BYTES - CLAUDE_BINARY_BYTES)) -le $((16 * 1024 * 1024))
 
+# Fixed identity across image upgrades; persistent HOME is never copied from root.
+RUN groupadd --gid 1000 piagent \
+    && useradd --uid 1000 --gid 1000 --home-dir /data/pi-agent/home --no-create-home --shell /bin/bash piagent \
+    && install -d -o 1000 -g 1000 -m 0700 /var/cache/pi-agent-next \
+    && test ! -e /opt/piweb-source/package/.next/cache \
+    && test ! -L /opt/piweb-source/package/.next/cache \
+    && ln -s /var/cache/pi-agent-next /opt/piweb-source/package/.next/cache \
+    && install -d -o 1000 -g 1000 -m 0700 /var/cache/pi-agent-preview \
+    && cp /opt/piweb-source/package/.next/prerender-manifest.json /opt/piweb-source/prerender-manifest.template.json \
+    && install -o 1000 -g 1000 -m 0600 /opt/piweb-source/prerender-manifest.template.json /var/cache/pi-agent-preview/prerender-manifest.json \
+    && rm /opt/piweb-source/package/.next/prerender-manifest.json \
+    && ln -s /var/cache/pi-agent-preview/prerender-manifest.json /opt/piweb-source/package/.next/prerender-manifest.json
+
 COPY rootfs/ /
 COPY tests/omnigent-image-smoke.mjs /tmp/omnigent-image-smoke.mjs
 COPY tests/sessions-http-json-acceptance.mjs /tmp/sessions-http-json-acceptance.mjs
@@ -479,6 +503,9 @@ RUN chmod +x \
       /etc/s6-overlay/s6-rc.d/pi-web/run \
       /etc/s6-overlay/s6-rc.d/nginx/run \
       /etc/s6-overlay/scripts/video-tools-init \
+      /etc/s6-overlay/scripts/pi-agent-init \
+      /usr/local/bin/pi-agent-as-user \
+      /usr/local/lib/pi-agent-runtime/start \
       /usr/local/bin/pi \
       /usr/local/bin/claude \
       /usr/local/bin/codex \
