@@ -96,6 +96,23 @@ def prerequisites():
         except (FileNotFoundError, ProcessLookupError):
             pass
     assert len(services) == 3, services
+    # Check the manifest that the running Next server loaded at startup, without
+    # putting preview credentials in logs or artifacts.
+    link = Path('/opt/piweb-source/package/.next/prerender-manifest.json')
+    target = Path('/var/cache/pi-agent-preview/prerender-manifest.json')
+    assert link.is_symlink() and link.resolve() == target
+    directory = target.parent.stat()
+    info = target.stat()
+    assert (directory.st_uid, directory.st_gid, directory.st_mode & 0o777) == (1000, 1000, 0o700)
+    assert (info.st_uid, info.st_gid, info.st_mode & 0o777) == (1000, 1000, 0o600)
+    actual = json.loads(target.read_text())['preview']
+    original = json.loads(Path('/opt/piweb-source/prerender-manifest.template.json').read_text())['preview']
+    preview_hashes = {}
+    for key, length in (('previewModeId', 32), ('previewModeSigningKey', 64), ('previewModeEncryptionKey', 64)):
+        value = actual[key]
+        assert len(value) == length and all(c in '0123456789abcdef' for c in value)
+        assert value != original[key], f'{key} was not rotated at startup'
+        preview_hashes[key] = hashlib.sha256(value.encode()).hexdigest()
     pid = services['/usr/local/lib/pi-paseo-ha/launch.mjs']
     reader = subprocess.run(LAUNCHER + ['/usr/bin/python3', '-I', '-c',
         "import json,pathlib,sys; print(json.dumps(dict(s.split('=',1) for s in pathlib.Path('/proc/'+sys.argv[1]+'/environ').read_bytes().decode().split('\\0') if '=' in s)))", str(pid)],
@@ -118,7 +135,7 @@ def prerequisites():
     root = subprocess.run(args, env=root_env, input='', text=True, capture_output=True, timeout=30)
     assert root.returncode != 0 and 'root' in root.stderr.lower() and 'permissions' in root.stderr.lower(), 'official root guard must remain intact'
     return dict(manifest=manifest, env=env, clean=clean, args=args,
-                proof=dict(serviceUids={name: 1000 for name in services}, launcher=identity,
+                proof=dict(serviceUids={name: 1000 for name in services}, launcher=identity, previewHashes=preview_hashes,
                            rootGuardRetained=True, supervisorFixture=True, loggedIn=False))
 
 

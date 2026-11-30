@@ -41,4 +41,11 @@ docker exec "$name" /usr/bin/python3 -I -B /ha-nonroot/verify.py \
 docker logs "$name" >> "$RUNNER_TEMP/ha-nonroot-${arch}.log" 2>&1
 cat "$RUNNER_TEMP/ha-nonroot-${arch}-restart.json"
 test "$status" -eq 0 || overall=1
+/usr/bin/python3 -I - "$RUNNER_TEMP/ha-nonroot-${arch}.json" "$RUNNER_TEMP/ha-nonroot-${arch}-restart.json" <<'PY' || overall=1
+import json, sys
+first, second = (json.load(open(p))['prerequisites']['previewHashes'] for p in sys.argv[1:])
+assert first.keys() == second.keys() and len(first) == 3
+assert all(first[k] != second[k] for k in first), 'preview keys must rotate again after restart'
+print('All three private preview keys changed on restart')
+PY
 exit "$overall"

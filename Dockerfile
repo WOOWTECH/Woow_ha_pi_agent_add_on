@@ -116,6 +116,7 @@ RUN set -euo pipefail; \
     test "$(git -C "$ROOT" rev-parse HEAD)" = "$PINNED_SOURCE_COMMIT"; \
     echo "$(node -p 'require("/opt/patches/pi-web-source/build-pins.json").patchSha256')  /opt/pi-web-source/pi-web-0.12.0-next-16.4.6.patch" | sha256sum -c -; \
     git -C "$ROOT" apply /opt/pi-web-source/pi-web-0.12.0-next-16.4.6.patch; \
+    git -C "$ROOT" apply /opt/pi-web-source/preview-rotation.patch; \
     echo "$(node -p 'require("/opt/patches/pi-web-source/build-pins.json").patchedPackageJsonSha256')  $ROOT/package.json" | sha256sum -c -; \
     echo "$(node -p 'require("/opt/patches/pi-web-source/build-pins.json").patchedPackageLockSha256')  $ROOT/package-lock.json" | sha256sum -c -; \
     node -e 'const p=require(process.argv[1]); if(p.version!==process.argv[2]||p.dependencies.next!=="16.4.6"||p.devDependencies["eslint-config-next"]!=="16.4.6")process.exit(1)' "$ROOT/package.json" "$PI_WEB_VERSION"; \
@@ -480,7 +481,12 @@ RUN groupadd --gid 1000 piagent \
     && install -d -o 1000 -g 1000 -m 0700 /var/cache/pi-agent-next \
     && test ! -e /opt/piweb-source/package/.next/cache \
     && test ! -L /opt/piweb-source/package/.next/cache \
-    && ln -s /var/cache/pi-agent-next /opt/piweb-source/package/.next/cache
+    && ln -s /var/cache/pi-agent-next /opt/piweb-source/package/.next/cache \
+    && install -d -o 1000 -g 1000 -m 0700 /var/cache/pi-agent-preview \
+    && cp /opt/piweb-source/package/.next/prerender-manifest.json /opt/piweb-source/prerender-manifest.template.json \
+    && install -o 1000 -g 1000 -m 0600 /opt/piweb-source/prerender-manifest.template.json /var/cache/pi-agent-preview/prerender-manifest.json \
+    && rm /opt/piweb-source/package/.next/prerender-manifest.json \
+    && ln -s /var/cache/pi-agent-preview/prerender-manifest.json /opt/piweb-source/package/.next/prerender-manifest.json
 
 COPY rootfs/ /
 COPY tests/omnigent-image-smoke.mjs /tmp/omnigent-image-smoke.mjs

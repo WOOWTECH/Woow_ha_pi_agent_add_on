@@ -1,0 +1,25 @@
+--- a/bin/rotate-preview-secrets.js
++++ b/bin/rotate-preview-secrets.js
+@@ -46,6 +46,7 @@
+ function rotatePreviewSecrets(nextDir) {
+-  const manifestPath = path.join(nextDir, PRERENDER_MANIFEST);
+-
++  let manifestPath;
+   let manifest;
+   try {
++    // Resolve the root-owned link once; the runtime owns only its private target.
++    manifestPath = fs.realpathSync(path.join(nextDir, PRERENDER_MANIFEST));
+     manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+@@ -66,3 +67,3 @@
+   // reads a half-written manifest.
+-  const tempPath = path.join(nextDir, `${PRERENDER_MANIFEST}.${process.pid}.tmp`);
++  const tempPath = path.join(path.dirname(manifestPath), `${PRERENDER_MANIFEST}.${process.pid}.tmp`);
+   try {
+--- a/bin/pi-web.js
++++ b/bin/pi-web.js
+@@ -103,3 +103,4 @@
+   if (!rotation.ok) {
+-    console.warn(getRotationWarning(rotation.reason));
++    console.error(getRotationWarning(rotation.reason));
++    process.exit(1);
+   }

@@ -253,6 +253,8 @@ jobs:
         test "$(git -C "$pi_web_root" rev-parse "refs/tags/$source_ref^{commit}")" = "$source_commit"
         echo "$(jq -er .patchSha256 "$pins")  $patch" | sha256sum --check --strict
         git -C "$pi_web_root" apply "$GITHUB_WORKSPACE/$patch"
+        git -C "$pi_web_root" apply "$GITHUB_WORKSPACE/patches/pi-web-source/preview-rotation.patch"
+        PI_WEB_ROOT="$pi_web_root" node --test "$GITHUB_WORKSPACE/tests/preview-rotation.test.mjs"
         echo "$(jq -er .patchedPackageJsonSha256 "$pins")  $pi_web_root/package.json" | sha256sum --check --strict
         echo "$(jq -er .patchedPackageLockSha256 "$pins")  $pi_web_root/package-lock.json" | sha256sum --check --strict
         cd "$pi_web_root"
