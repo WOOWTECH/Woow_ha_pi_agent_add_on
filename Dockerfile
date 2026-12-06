@@ -476,6 +476,13 @@ RUN PINS=/usr/local/share/woow-ha-pi-agent/versions.json \
     && test $((CLAUDE_TREE_BYTES - CLAUDE_BINARY_BYTES)) -le $((16 * 1024 * 1024))
 
 # Fixed identity across image upgrades; persistent HOME is never copied from root.
+#
+# The preview-mode secrets live in TWO files and both move to the private, runtime-owned
+# /var/cache/pi-agent-preview behind links, so the launcher can rotate them on every start
+# although .next stays root-owned and read-only. Next 16.4 compares the x-prerender-revalidate
+# header with server/preview-props.json, not with prerender-manifest.json; leaving that file
+# at its build-time (published) values would keep the proxy's password, Host, Origin and
+# Fetch-Metadata checks bypassable. `test -f` fails the build if a Next upgrade moves the file.
 RUN groupadd --gid 1000 piagent \
     && useradd --uid 1000 --gid 1000 --home-dir /data/pi-agent/home --no-create-home --shell /bin/bash piagent \
     && install -d -o 1000 -g 1000 -m 0700 /var/cache/pi-agent-next \
@@ -486,7 +493,12 @@ RUN groupadd --gid 1000 piagent \
     && cp /opt/piweb-source/package/.next/prerender-manifest.json /opt/piweb-source/prerender-manifest.template.json \
     && install -o 1000 -g 1000 -m 0600 /opt/piweb-source/prerender-manifest.template.json /var/cache/pi-agent-preview/prerender-manifest.json \
     && rm /opt/piweb-source/package/.next/prerender-manifest.json \
-    && ln -s /var/cache/pi-agent-preview/prerender-manifest.json /opt/piweb-source/package/.next/prerender-manifest.json
+    && ln -s /var/cache/pi-agent-preview/prerender-manifest.json /opt/piweb-source/package/.next/prerender-manifest.json \
+    && test -f /opt/piweb-source/package/.next/server/preview-props.json \
+    && cp /opt/piweb-source/package/.next/server/preview-props.json /opt/piweb-source/preview-props.template.json \
+    && install -o 1000 -g 1000 -m 0600 /opt/piweb-source/preview-props.template.json /var/cache/pi-agent-preview/preview-props.json \
+    && rm /opt/piweb-source/package/.next/server/preview-props.json \
+    && ln -s /var/cache/pi-agent-preview/preview-props.json /opt/piweb-source/package/.next/server/preview-props.json
 
 COPY rootfs/ /
 COPY tests/omnigent-image-smoke.mjs /tmp/omnigent-image-smoke.mjs

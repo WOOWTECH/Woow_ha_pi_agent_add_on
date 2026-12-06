@@ -276,6 +276,12 @@ jobs:
         pi_web_root=/opt/piweb-source/package
         npm prune --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$pi_web_root"
         node -e 'for (const name of ["@earendil-works/pi-codemode", "@earendil-works/pi-mcp", "@earendil-works/chord"]) { const p=require(process.argv[1]+"/node_modules/"+name+"/package.json"); if(p.version!=="1.1.0") throw new Error(name+" "+p.version); }' "$pi_web_root"
+    # Next 16.4 compares x-prerender-revalidate with server/preview-props.json. Start the real
+    # launcher on this production tree with the image's private-link layout and ask the server:
+    # the published build-time preview id must stay refused, only the id of the launch honoured.
+    - name: Live proof that only the rotated preview id skips the proxy
+      run: |
+        PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/tests/preview-live.test.mjs"
     - name: Verify shared runtime migration against the image SDK
       run: |
         echo "0914069fb0cf83f258cf81034bb16573f6e4242e8779cea47b4a5e841f98a937  candidate-packages/woowtech-pi-agent-shared-runtime-0.1.6.tgz" | sha256sum --check --strict

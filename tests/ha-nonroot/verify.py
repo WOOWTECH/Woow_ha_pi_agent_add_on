@@ -1,5 +1,6 @@
 """Installed s6 diagnostics: hard safety gate, independent mandatory seams."""
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,34 @@ import urllib.request
 
 LAUNCHER = ['/usr/local/bin/pi-agent-as-user']
 CLI = '/opt/pi-clis/claude/node_modules/.bin/claude'
+
+
+def preview_id_statuses(build_time_id, live_id, port=30141, wait=30):
+    """HTTP status of the running pi-web for a request without a preview id, with the published
+    build-time id, and with the id of this launch. The Host header is untrusted on purpose: the
+    proxy answers 403 for it unless Next skips the proxy, and Next does that only for the id it
+    holds in server/preview-props.json. Statuses only: no id reaches a log or an artifact."""
+    def status(preview_id):
+        headers = {'Host': 'untrusted.invalid'}
+        if preview_id is not None:
+            headers['x-prerender-revalidate'] = preview_id
+        connection = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        try:
+            connection.request('GET', '/api/home', headers=headers)
+            return connection.getresponse().status
+        finally:
+            connection.close()
+    # The service may still be binding its port right after a (re)start: wait for the first answer.
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            plain = status(None)
+            break
+        except OSError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.5)
+    return dict(plain=plain, buildTime=status(build_time_id), live=status(live_id))
 
 
 class HardPrerequisiteError(RuntimeError):
@@ -113,6 +142,23 @@ def prerequisites():
         assert len(value) == length and all(c in '0123456789abcdef' for c in value)
         assert value != original[key], f'{key} was not rotated at startup'
         preview_hashes[key] = hashlib.sha256(value.encode()).hexdigest()
+    # Next 16.4 decides with server/preview-props.json, not with the manifest: it must be linked into
+    # the same private directory, carry the very same rotated secrets, and the running server must
+    # honour only the rotated id, never the build-time id that every published image contains.
+    props_link = Path('/opt/piweb-source/package/.next/server/preview-props.json')
+    props_target = Path('/var/cache/pi-agent-preview/preview-props.json')
+    assert props_link.is_symlink() and props_link.resolve() == props_target
+    props_info = props_target.stat()
+    assert (props_info.st_uid, props_info.st_gid, props_info.st_mode & 0o777) == (1000, 1000, 0o600)
+    props = json.loads(props_target.read_text())
+    props_original = json.loads(Path('/opt/piweb-source/preview-props.template.json').read_text())
+    for key in preview_hashes:
+        assert props[key] == actual[key], f'{key} differs between the manifest and server/preview-props.json'
+        assert props[key] != props_original[key], f'{key} in server/preview-props.json was not rotated at startup'
+    preview_http = preview_id_statuses(props_original['previewModeId'], props['previewModeId'])
+    assert preview_http['plain'] == 403, f'untrusted-Host control must be refused by the proxy: {preview_http}'
+    assert preview_http['buildTime'] == 403, f'the published preview id still skips the proxy: {preview_http}'
+    assert preview_http['live'] == 200, f'the rotated preview id must be the one Next honours: {preview_http}'
     pid = services['/usr/local/lib/pi-paseo-ha/launch.mjs']
     reader = subprocess.run(LAUNCHER + ['/usr/bin/python3', '-I', '-c',
         "import json,pathlib,sys; print(json.dumps(dict(s.split('=',1) for s in pathlib.Path('/proc/'+sys.argv[1]+'/environ').read_bytes().decode().split('\\0') if '=' in s)))", str(pid)],
@@ -136,6 +182,7 @@ def prerequisites():
     assert root.returncode != 0 and 'root' in root.stderr.lower() and 'permissions' in root.stderr.lower(), 'official root guard must remain intact'
     return dict(manifest=manifest, env=env, clean=clean, args=args,
                 proof=dict(serviceUids={name: 1000 for name in services}, launcher=identity, previewHashes=preview_hashes,
+                           previewProps=dict(linkedPrivate=True, sameSecretsAsManifest=True, httpStatuses=preview_http),
                            rootGuardRetained=True, supervisorFixture=True, loggedIn=False))
 
 

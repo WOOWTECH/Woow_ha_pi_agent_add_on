@@ -6,6 +6,7 @@
 - 啟動前只移轉私有 `/data/pi-agent` 所有權，保留身分、憑證、停用狀態、MCP 與歷史；外部掛載不變。
 - 共享資源與影音初始化同步降權，加入實際啟動與重啟的雙架構離線 CI。詳細移轉及回復方式見 `docs/NONROOT_RUNTIME.md`。
 - Agent Connect 0.1.28／Omnigent 0.3.43 配對封存檔、官方 Paseo 0.18.1 與來源 pin 不變。
+- Pi Web 每次啟動輪替的預覽模式密鑰，現在涵蓋 Next 16.4 實際用來比對 `x-prerender-revalidate` 的 `.next/server/preview-props.json`（原本只輪替 `prerender-manifest.json`）：映像內公開的建置時預覽 ID 不再能略過 Pi Web 的 Host／Origin 檢查。CI 與已安裝映像檢查改為直接詢問執行中的伺服器。
 
 - 內建 Agent Connect 0.1.28 與 Omnigent 0.3.43 正式版：官方 Paseo daemon 升到 0.18.1；Tasks 內建外掛重新編譯，帶進繁中用語、觸控與螢幕閱讀器標籤、看板選取狀態等修正；從 Agent Connect 0.1.4–0.1.23 升級時，不再把原本關閉的 Paseo 打開。
 
@@ -15,6 +16,7 @@
 - Agent Connect 0.1.28 fixes [pi-paseo-plugin#29](https://github.com/WOOWTECH/pi-paseo-plugin/issues/29): a Paseo switched off under Agent Connect 0.1.4–0.1.23 (Paseo 0.11.2) stays off after the upgrade until it is enabled explicitly.
 - Installing this update restarts the container through Supervisor. The first start runs Paseo 0.18.1 on the existing `/data/pi-agent/pi-paseo/daemon` home and keeps the server ID, keys, pairing, workspaces, Tasks data and configuration; Agent Connect's upgrade smoke covers that home going from 0.17.5 to 0.18.1 and back to 0.17.5.
 - Keep Pi Web 0.12.0 (rebuilt from source with Next.js 16.4.6), the settings page and its Ingress bridge, shared runtime 0.1.6, Omnigent CLI 0.16.0, Claude Code 2.1.296, Codex 0.162.1 and all add-on options unchanged.
+- Rotate `.next/server/preview-props.json` together with `prerender-manifest.json` at every start. Next.js 16.4.6 compares the `x-prerender-revalidate` header with `server/preview-props.json`, so rotating only the manifest left the build-time preview id, which every published image contains, able to skip Pi Web's proxy (Host, Origin and Fetch-Metadata checks). The image now keeps both files in `/var/cache/pi-agent-preview` behind links and fails the build if Next stops writing the second one; the launcher refuses to start Next if either file cannot be rotated. CI starts the real launcher on a real Next build with the image layout, and the installed-image check asks the running server, and both require the published id to be refused and only the id of the launch to be honoured.
 
 ## 0.15.28
 
