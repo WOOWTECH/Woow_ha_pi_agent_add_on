@@ -75,6 +75,10 @@ Omnigent Python 及快取寫入。已安裝 Next 的 `FileSystemCache` 使用 `f
 對 custom MCP、auth、身分與歷史維持嚴格原檔比對。另一個獨立合成 HOME/data
 以同映像原版 shared-state helper／SDK 驗證 enabled：只新增預期 memory entry，
 保留 custom MCP、以 UID 1000 寫入，並連續初始化兩次檢查穩定性。
+因為上述 fixture 停用 Agent Connect，0.15.31 沒有測到它的啟動；0.15.32 起另有 `agent-connect-pair` seam：
+在 /tmp 下的另一個合成資料目錄，經 `pi-agent-as-user` 以 UID 1000 執行本 add-on 的設定頁橋接，
+真的啟動 Agent Connect、等到就緒並產生 Paseo 配對連結，只檢查連結格式、不輸出連結，結束時停止 daemon；
+不影響上述嚴格原檔比對。
 健康、marker、實際 UID/GID／capabilities／no-new-privileges、無授權與 root guard
 是硬前置條件；通過後各 seam 分別記錄，普通失敗仍收齊其餘 seam 與重啟證據，
 任一失敗最終仍非零退出。硬前置條件失敗立即停止，不啟動後續 probes。

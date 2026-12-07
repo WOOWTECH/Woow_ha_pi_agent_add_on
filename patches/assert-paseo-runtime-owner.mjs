@@ -31,8 +31,10 @@ export function check(runtimeDir, { lstat = fs.lstatSync, readdir = fs.readdirSy
       if (uid === RUNTIME_UID && !writable(file)) problems.push(`not writable by ${RUNTIME_UID}: ${file}`);
     } else {
       if (stat.uid !== 0) problems.push(`must stay root-owned: ${file}`);
-      if (stat.mode & 0o002) problems.push(`world-writable: ${file}`);
-      if (stat.gid === RUNTIME_UID && stat.mode & 0o020) problems.push(`writable by the runtime group: ${file}`);
+      // A symlink's own mode is always 0777 on Linux and grants nothing (the runtime has 21 under node_modules/.bin):
+      // only its owner and the directory it sits in decide who may replace it, and both are checked.
+      if (!stat.isSymbolicLink() && stat.mode & 0o002) problems.push(`world-writable: ${file}`);
+      if (!stat.isSymbolicLink() && stat.gid === RUNTIME_UID && stat.mode & 0o020) problems.push(`writable by the runtime group: ${file}`);
       if (!stat.isSymbolicLink() && uid === RUNTIME_UID && writable(file)) problems.push(`writable by ${RUNTIME_UID}: ${file}`);
     }
     if (stat.isDirectory()) for (const name of readdir(file)) walk(path.join(file, name));
@@ -56,6 +58,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const problems = check(runtimeDir, { rootOwnedTrees: trees });
   if (problems.length) { for (const problem of problems.slice(0, 20)) console.error(problem); process.exit(1); }
   // The real operation: a chmod to the mode a directory already has, which only the owner may do.
-  for (const dir of [runtimeDir, ...fs.readdirSync(path.join(runtimeDir, 'releases')).map(name => path.join(runtimeDir, 'releases', name))]) fs.chmodSync(dir, fs.statSync(dir).mode & 0o7777);
+  const releaseDirs = fs.readdirSync(path.join(runtimeDir, 'releases')).map(name => path.join(runtimeDir, 'releases', name)).filter(dir => fs.lstatSync(dir).isDirectory());
+  for (const dir of [runtimeDir, ...releaseDirs]) fs.chmodSync(dir, fs.lstatSync(dir).mode & 0o7777);
   console.log(`PASS uid=${process.getuid()} may chmod the runtime and release directories; every other entry is root-owned and read-only`);
 }
