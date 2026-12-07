@@ -1,3 +1,10 @@
+## 0.15.30
+
+- 修正第一次安裝影片工具期間停止 add-on 會被 Supervisor 強制終止（exit 137）的問題：安裝改在背景執行，停止時一起結束，下次啟動自動清掉沒裝完的部分重新安裝（[#58](https://github.com/WOOWTECH/Woow_ha_pi_agent_add_on/issues/58)）。
+
+- Fix [#58](https://github.com/WOOWTECH/Woow_ha_pi_agent_add_on/issues/58): stopping the add-on while the first-run video-tools install (venv, playwright, edge-tts, Chromium) was running ended in SIGKILL (exit 137) after Supervisor's 10 s. The install was an s6-rc oneshot, which holds stage2 open until it finishes. It is now the longrun `video-tools`: the installer runs in its own process group, a stop ends that group (SIGKILL after 2 s) and the service exits 0. The installer clears the sentinel and any half-built venv before rebuilding, and writes the sentinel only after every step succeeds, so an interrupted install is redone at the next start. Measured on an N2840 with no sentinel: three stops in 7.40, 7.38 and 7.43 s, no 137; the next start finished the install in 2 min 40 s.
+- `timeout`, the s6 grace times, the bundled Agent Connect 0.1.28, Omnigent 0.3.43, Paseo 0.18.1, Pi Web 0.12.0 and all add-on options are unchanged.
+
 ## 0.15.29
 
 - 內建 Agent Connect 0.1.28 與 Omnigent 0.3.43 正式版：官方 Paseo daemon 升到 0.18.1；Tasks 內建外掛重新編譯，帶進繁中用語、觸控與螢幕閱讀器標籤、看板選取狀態等修正；從 Agent Connect 0.1.4–0.1.23 升級時，不再把原本關閉的 Paseo 打開。
