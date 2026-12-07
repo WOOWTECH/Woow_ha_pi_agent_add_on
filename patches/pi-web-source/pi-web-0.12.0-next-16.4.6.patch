@@ -1391,7 +1391,7 @@ index 7696b75..d7d71a3 100644
        "license": "MIT",
        "funding": {
 diff --git a/package.json b/package.json
-index 2262934..d230f0d 100644
+index 2262934..562a623 100644
 --- a/package.json
 +++ b/package.json
 @@ -55,13 +55,13 @@
@@ -1419,7 +1419,7 @@ index 2262934..d230f0d 100644
      "jiti": "^2.7.0",
      "katex": "^0.16.47",
      "mammoth": "^1.12.0",
-@@ -95,5 +95,11 @@
+@@ -95,5 +95,12 @@
      "remark-math": "^6.0.0",
      "tailwindcss": "^4.2.2",
      "typescript": "^5"
@@ -1428,6 +1428,7 @@ index 2262934..d230f0d 100644
 +    "@earendil-works/pi-coding-agent": {
 +      "undici": "8.12.2"
 +    },
-+    "cross-spawn": "7.1.2"
++    "cross-spawn": "7.1.2",
++    "ws": "8.23.1"
    }
  }

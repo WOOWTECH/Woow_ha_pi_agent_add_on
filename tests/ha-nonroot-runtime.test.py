@@ -168,8 +168,8 @@ class Migration(unittest.TestCase):
         shared.mkdir()
         state.mkdir()
         before = {'DATA_DIR_DATA': shared, 'HOOK_STATE_DIR': state,
-                  'version': '0.15.29', 'imageHash': hashlib.sha256(b'old').hexdigest()}
-        after = dict(before, version='0.15.30', imageHash=hashlib.sha256(b'new').hexdigest())
+                  'version': '0.15.30', 'imageHash': hashlib.sha256(b'old').hexdigest()}
+        after = dict(before, version='0.15.31', imageHash=hashlib.sha256(b'new').hexdigest())
         hook.seed(before)
         with self.assertRaisesRegex(ValueError, 'data_drift'):
             hook.verify(after)

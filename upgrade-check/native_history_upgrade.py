@@ -323,7 +323,7 @@ def verify(ctx):
         # Only the declared nonroot runtime transition may change root ownership.
         # Retain exact bytes, modes, sizes and mtimes; require the fixed new UID.
         version = tuple(map(int, ctx["version"].split("-")[0].split(".")))
-        if version >= (0, 15, 30):
+        if version >= (0, 15, 31):
             for record in expected_after.values():
                 if record["uid"] == 0:
                     record["uid"] = 1000

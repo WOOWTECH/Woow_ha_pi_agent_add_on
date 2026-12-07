@@ -48,7 +48,7 @@ class Supervisor(BaseHTTPRequestHandler):
             return self.reply(200, json.loads(OPTIONS.read_text()))
         if self.path == '/addons/self/info':
             return self.reply(200, {'name': 'Offline HA fixture', 'description': 'No remote services',
-                'version': '0.15.30', 'version_latest': '0.15.30', 'update_available': False,
+                'version': '0.15.31', 'version_latest': '0.15.31', 'update_available': False,
                 'slug': 'offline-fixture', 'options': json.loads(OPTIONS.read_text())})
         if self.path == '/info':
             return self.reply(200, {'operating_system': 'Offline CI', 'arch': 'fixture',

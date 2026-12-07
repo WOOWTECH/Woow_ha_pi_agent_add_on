@@ -105,7 +105,7 @@ The addon ships every CLI the `pitch_video` workflow (TTS → capture → segmen
 - `/data/pi-agent/venv/` — Python venv with `playwright`, `edge-tts`, `pyyaml`, `mutagen`
 - `/data/pi-agent/playwright-cache/` — Chromium browser binary (via `PLAYWRIGHT_BROWSERS_PATH`)
 
-Bootstrap is handled by the `video-tools-init` s6-overlay oneshot, gated by the sentinel `/data/pi-agent/.video-tools-installed`. Cold-boot install runs once (may take 3-8 min on Raspberry Pi 4 / slow networks); subsequent boots exit in <100ms.
+Bootstrap is handled by the `video-tools` s6-overlay longrun, which runs the `video-tools-init` script in the background (stopping the add-on mid-install interrupts it; the next start discards the unfinished venv and installs again), gated by the sentinel `/data/pi-agent/.video-tools-installed`. Cold-boot install runs once (may take 3-8 min on Raspberry Pi 4 / slow networks); subsequent boots exit in <100ms.
 
 ### First-run: configure rclone for Google Drive
 
@@ -229,7 +229,7 @@ The built-in Better Paseo 1.7.0 adds Tasks to the official Paseo 0.17.4 daemon. 
 
 HOME 裡只含舊版本的 runtime 不再觸發多餘的約 0.7 GB 安裝：啟動器會改選已就緒的映像 runtime。能供已註冊插件使用的持久 runtime 仍優先；明確指定的 `PI_PASEO_RUNTIME_DIR` 不被取代。選擇時不搬移或刪除使用者檔案。0.17.4 會轉換部分語音設定與 agent 記錄；新預設值、Smart 配對限制與退回舊版的步驟見 [HA Ingress、升級與驗證說明](docs/PASEO_HA.md)。
 
-## HA 0.15.30 非 root 執行
+## HA 0.15.31 非 root 執行
 
 Pi Web 與其 provider／終端機使用固定 UID/GID 1000，沿用原持久 HOME。
 升級只移轉私有資料所有權；自訂外部 root-only 路徑需另外指定存取權。

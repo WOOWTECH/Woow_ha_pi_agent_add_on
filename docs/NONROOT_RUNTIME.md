@@ -1,4 +1,4 @@
-# HA 0.15.30：非 root 執行與資料移轉
+# HA 0.15.31：非 root 執行與資料移轉
 
 本變更修正官方 Paseo 0.18.1 啟動 Claude CLI 時觸發的 root 權限拒絕。
 Agent Connect 0.1.28、Omnigent 0.3.43、官方 daemon 0.18.1 及全部封存檔、
@@ -16,10 +16,13 @@ Next 的 `.next/cache` 連至容器內 UID/GID 1000、0700 的 `/var/cache/pi-ag
 split 前只將公開 runtime 程式碼／receipt 正規化為 `a+rX,go-w`，並以數字 UID 1000
 實際檢查 `runtimeReady`；不改套件位元組或使用者資料。執行期間的安裝只可寫入使用者 HOME。既有 Supervisor 環境整合維持原路徑。
 
-root 僅負責 s6、nginx，以及啟動前的 Supervisor 選項、時區與維護作業。
-`pi-agent-init` 是 Pi Web 與 video-tools-init 共同的必要前置作業；
-先完成資料所有權移轉，再處理明確設定的 video reset。影音套件下載與安裝
-以 UID 1000 執行，與 Pi Web 平行，不阻塞聊天啟動。
+root 僅負責 s6、nginx、`video-tools` 的外層殼（只啟動並等待降權後的安裝程式），以及啟動前的 Supervisor 選項、時區與維護作業。
+`pi-agent-init` 是 Pi Web 與 `video-tools`（0.15.30 起的影片工具背景服務）共同的必要前置作業；
+先完成資料所有權移轉，再處理明確設定的 video reset。`video-tools` 仍由 root 的 s6 長駐服務
+啟動，其安裝程式立即降為 UID 1000 並留在同一個程序群組，停止時一併結束；影音套件下載與安裝
+以 UID 1000 執行，與 Pi Web 平行，不阻塞聊天啟動。`pi-agent-init` 本身仍是 oneshot：首次升級
+移轉大型資料樹期間若停止容器，Supervisor 可能在 10 秒後強制終止（exit 137）；已完成的所有權變更
+不會回退，下次啟動續行。
 
 ## 第一次升級
 
@@ -53,7 +56,7 @@ root 僅負責 s6、nginx，以及啟動前的 Supervisor 選項、時區與維�
 
 ## 回復
 
-停止候選映像，回到原 0.15.29 映像及原資料路徑即可：舊映像以 root 執行，
+停止候選映像，回到原 0.15.30 映像及原資料路徑即可：舊映像以 root 執行，
 可讀取已轉為 1000 的原檔案，不需要反向遞迴 chown。若要完整還原升級前
 所有權與操作狀態，應還原升級前快照；不可在新服務運作中改回 root。
 

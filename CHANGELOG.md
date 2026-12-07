@@ -1,13 +1,26 @@
-## 0.15.29
-
-## 0.15.30
+## 0.15.31
 
 - Pi Web、Paseo、provider、原生 worker 與終端機改以固定 UID/GID 1000 執行，保留官方 Claude root guard。
 - 啟動前只移轉私有 `/data/pi-agent` 所有權，保留身分、憑證、停用狀態、MCP 與歷史；外部掛載不變。
 - 共享資源與影音初始化同步降權，加入實際啟動與重啟的雙架構離線 CI。詳細移轉及回復方式見 `docs/NONROOT_RUNTIME.md`。
+- 0.15.30 起的影片工具背景服務（`video-tools`）改為等 `pi-agent-init` 完成後才啟動；安裝程式降為 UID/GID 1000 執行，仍留在同一個程序群組，停止時一併結束。`user` 套組仍只含長駐服務。
 - Agent Connect 0.1.28／Omnigent 0.3.43 配對封存檔、官方 Paseo 0.18.1 與來源 pin 不變。
 - Pi Web 每次啟動輪替的預覽模式密鑰，現在涵蓋 Next 16.4 實際用來比對 `x-prerender-revalidate` 的 `.next/server/preview-props.json`（原本只輪替 `prerender-manifest.json`）：映像內公開的建置時預覽 ID 不再能略過 Pi Web 的 Host／Origin 檢查。CI 與已安裝映像檢查改為直接詢問執行中的伺服器。
-- Pi Web 建置的依賴稽核（`npm audit --audit-level=high`）被本週新公布的 `cross-spawn`（7.0.0–7.1.0，嚴重）與 `ws`（8.22.2 以下，高）漏洞擋住，釘住的 Pi Web 補丁因此把 `ws` 升到 8.23.1，並用 `overrides` 把 `cross-spawn` 升到 7.1.2（Pi coding agent 與 MCP 套件寫死 7.0.6）；依賴樹其餘部分不變。
+
+- Run Pi Web, Paseo, the providers, native workers and the browser terminal as the fixed UID/GID 1000 instead of root, keeping the official Claude root guard. Before any service starts, the oneshot `pi-agent-init` moves only the private `/data/pi-agent` tree from root to UID/GID 1000 (identity, credentials, disabled state, MCP and history are kept; external mounts are untouched). Details and rollback: `docs/NONROOT_RUNTIME.md`.
+- The `video-tools` longrun added in 0.15.30 now waits for `pi-agent-init`; its installer drops to UID/GID 1000 without leaving its process group. The `user` bundle still holds only longruns, `pi-agent-init` is started as the dependency of Pi Web and `video-tools`.
+- Rotate `.next/server/preview-props.json` together with `prerender-manifest.json` at every start. Next.js 16.4.6 compares the `x-prerender-revalidate` header with `server/preview-props.json`, so rotating only the manifest left the build-time preview id, which every published image contains, able to skip Pi Web's proxy (Host, Origin and Fetch-Metadata checks). The image now keeps both files in `/var/cache/pi-agent-preview` behind links and fails the build if Next stops writing the second one; the launcher refuses to start Next if either file cannot be rotated. CI starts the real launcher on a real Next build with the image layout, and the installed-image check asks the running server, and both require the published id to be refused and only the id of the launch to be honoured.
+
+## 0.15.30
+
+- 修正第一次安裝影片工具期間停止 add-on 會被 Supervisor 強制終止（exit 137）的問題：安裝改在背景執行，停止時一起結束，下次啟動自動清掉沒裝完的部分重新安裝（[#58](https://github.com/WOOWTECH/Woow_ha_pi_agent_add_on/issues/58)）。
+- 安全性：Pi Web 內的 cross-spawn 升到 7.1.2、ws 升到 8.23.1，修正新公布的漏洞。
+
+- Fix [#58](https://github.com/WOOWTECH/Woow_ha_pi_agent_add_on/issues/58): stopping the add-on while the first-run video-tools install (venv, playwright, edge-tts, Chromium) was running ended in SIGKILL (exit 137) after Supervisor's 10 s. The install was an s6-rc oneshot, which holds stage2 open until it finishes. It is now the longrun `video-tools`: the installer runs in its own process group, a stop ends that group (SIGKILL after 2 s) and the service exits 0. The installer clears the sentinel and any half-built venv before rebuilding, and writes the sentinel only after every step succeeds, so an interrupted install is redone at the next start. Measured on an N2840 with no sentinel: three stops in 7.40, 7.38 and 7.43 s, no 137; the next start finished the install in 2 min 40 s.
+- Security: Pi Web's npm `overrides` pin cross-spawn 7.0.6 → 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f; the injections are Windows-only, but they failed the build's `npm audit --audit-level=high` gate) and ws 8.22.0 → 8.23.1 (GHSA-37g9-w4hg-h9qr, memory exhaustion via automatic pongs). Both stay within the major version the Pi SDK and the OpenAI/Google GenAI clients declare; pi-coding-agent stays at 1.1.0, and only these two lock entries change. The built Next.js server and client chunks are unchanged. Unchanged and below the gate, as in 0.15.28: KaTeX 0.16.47 (low) and the SDK's minimatch (moderate).
+- `timeout`, the s6 grace times, the bundled Agent Connect 0.1.28, Omnigent 0.3.43, Paseo 0.18.1, Pi Web 0.12.0 (Next.js 16.4.6) and all add-on options are unchanged.
+
+## 0.15.29
 
 - 內建 Agent Connect 0.1.28 與 Omnigent 0.3.43 正式版：官方 Paseo daemon 升到 0.18.1；Tasks 內建外掛重新編譯，帶進繁中用語、觸控與螢幕閱讀器標籤、看板選取狀態等修正；從 Agent Connect 0.1.4–0.1.23 升級時，不再把原本關閉的 Paseo 打開。
 
@@ -17,8 +30,6 @@
 - Agent Connect 0.1.28 fixes [pi-paseo-plugin#29](https://github.com/WOOWTECH/pi-paseo-plugin/issues/29): a Paseo switched off under Agent Connect 0.1.4–0.1.23 (Paseo 0.11.2) stays off after the upgrade until it is enabled explicitly.
 - Installing this update restarts the container through Supervisor. The first start runs Paseo 0.18.1 on the existing `/data/pi-agent/pi-paseo/daemon` home and keeps the server ID, keys, pairing, workspaces, Tasks data and configuration; Agent Connect's upgrade smoke covers that home going from 0.17.5 to 0.18.1 and back to 0.17.5.
 - Keep Pi Web 0.12.0 (rebuilt from source with Next.js 16.4.6), the settings page and its Ingress bridge, shared runtime 0.1.6, Omnigent CLI 0.16.0, Claude Code 2.1.296, Codex 0.162.1 and all add-on options unchanged.
-- Rotate `.next/server/preview-props.json` together with `prerender-manifest.json` at every start. Next.js 16.4.6 compares the `x-prerender-revalidate` header with `server/preview-props.json`, so rotating only the manifest left the build-time preview id, which every published image contains, able to skip Pi Web's proxy (Host, Origin and Fetch-Metadata checks). The image now keeps both files in `/var/cache/pi-agent-preview` behind links and fails the build if Next stops writing the second one; the launcher refuses to start Next if either file cannot be rotated. CI starts the real launcher on a real Next build with the image layout, and the installed-image check asks the running server, and both require the published id to be refused and only the id of the launch to be honoured.
-- Unblock the dependency audit gate: newly published advisories for `cross-spawn` (7.0.0–7.1.0, critical) and `ws` (up to 8.22.2, high) failed `npm audit --audit-level=high` on the pinned Pi Web 0.12.0 tree. The pinned source patch now resolves `ws` to 8.23.1 and forces `cross-spawn` 7.1.2 through an npm `overrides` entry (the Pi coding agent and MCP packages pin 7.0.6 exactly); nothing else in the dependency tree moves.
 
 ## 0.15.28
 

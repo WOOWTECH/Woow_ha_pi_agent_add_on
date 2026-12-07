@@ -7,8 +7,8 @@
   "nextVersion": "16.4.6",
   "eslintConfigNextVersion": "16.4.6",
   "patch": "patches/pi-web-source/pi-web-0.12.0-next-16.4.6.patch",
-  "patchSha256": "64f72eec184ac6ed5e136c312a1df4d32df149876921a5a75f0770bcbdecb7ab",
-  "patchedPackageJsonSha256": "c4a8aca71a70f9598947e3ebb9fc7bc6797ba82f6adbf12e8dd118d8dfab20ed",
+  "patchSha256": "f707f3604147161196a1a8fd9faaac9e5b71d7fa46879c6eab98971c77e1eb6d",
+  "patchedPackageJsonSha256": "23db1895f97f18fe764831d2457d391bb80cbe0586870b1acc2dcd91f966b8ca",
   "patchedPackageLockSha256": "1ba3ead7d2e951bdedec0ed22fe7a27cc6ab44c3d5b96345251f0ce27da914ef",
   "auditLevel": "high"
 }
