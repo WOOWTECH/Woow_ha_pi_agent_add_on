@@ -12,6 +12,7 @@ Pi Web → Paseo → Omnigent → provider／原生 worker／瀏覽器終端機�
 共享 MCP／skills 初始化也在降權後執行。npm、uv 與 XDG cache 都放在此 HOME。
 Next 的 `.next/cache` 連至容器內 UID/GID 1000、0700 的 `/var/cache/pi-agent-next`；
 此可重建快取不含帳號資料，其他建置程式碼維持 root 所有且不可由 runtime 寫入。
+Pi Web 每次啟動輪替的預覽密鑰檔（`prerender-manifest.json` 與 Next 16.4 實際讀取的 `server/preview-props.json`）放在 UID/GID 1000、0700 的 `/var/cache/pi-agent-preview`，`.next` 內只留連結。建置期間 root 執行的冒煙測試會啟動真正的 Pi Web 並重寫這些檔案（新 inode、擁有者 root、0600）；映像最後一步把它們還原為 UID/GID 1000 擁有的 0600 檔，並在仍有他人所有的檔案時讓建置失敗，否則第一次啟動讀不到而一直重啟。輪替失敗時記錄會附錯誤代碼（如 `EACCES`），不含路徑。
 影像內的 npm、Python、uv、CLI 與套件仍由 root 安裝並供一般使用者讀取／執行；
 split 前只將公開 runtime 程式碼／receipt 正規化為 `a+rX,go-w`，並以數字 UID 1000
 實際檢查 `runtimeReady`；不改套件位元組或使用者資料。執行期間的安裝只可寫入使用者 HOME。既有 Supervisor 環境整合維持原路徑。

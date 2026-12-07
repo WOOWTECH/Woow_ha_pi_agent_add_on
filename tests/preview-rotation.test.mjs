@@ -10,7 +10,7 @@ import { test } from 'node:test';
 const source = process.env.PI_WEB_ROOT;
 assert.ok(source, 'PI_WEB_ROOT must point to the patched upstream checkout');
 const require = createRequire(import.meta.url);
-const { rotatePreviewSecrets } = require(path.join(source, 'bin/rotate-preview-secrets.js'));
+const { rotatePreviewSecrets, getRotationWarning } = require(path.join(source, 'bin/rotate-preview-secrets.js'));
 const keys = ['previewModeId', 'previewModeSigningKey', 'previewModeEncryptionKey'];
 const original = { preview: Object.fromEntries(keys.map(k => [k, 'public-build-value'])), routes: { fixture: true } };
 const repo = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -153,6 +153,59 @@ test('rotation fails closed when the private directory cannot be written', { ski
   } finally { layout.dispose(); }
 });
 
+// The image build starts the real Pi Web as root (the add-on smoke test), and every start rotates the
+// private files: a new inode owned by the process, mode 0600. Left as they are, the files belong to root
+// and the runtime user (UID 1000) cannot read them: the first service start exited again and again with
+// nothing but "could not be read". The rotation must fail closed, say which error code stopped it, and
+// the Dockerfile test below makes sure the image hands the files back to the runtime user.
+for (const [name, file] of [['the manifest', 'manifestTarget'], ['server/preview-props.json', 'propsTarget']]) {
+  test(`rotation fails closed and names the error code when ${name} is unreadable by the runtime user`, { skip: isRoot && 'root reads any file' }, () => {
+    const layout = imageLayout();
+    try {
+      fs.chmodSync(layout[file], 0o000);
+      const result = rotatePreviewSecrets(layout.next);
+      assert.equal(result.ok, false, 'a private file the runtime user cannot read must never be skipped');
+      assert.equal(result.reason, 'unreadable');
+      assert.equal(result.error.code, 'EACCES');
+      assert.match(getRotationWarning(result.reason, result.error), /could not be read \(EACCES\)\./);
+      assert.deepEqual(fs.readdirSync(layout.priv).sort(), ['prerender-manifest.json', 'preview-props.json'], 'no temporary file may remain');
+    } finally { layout.dispose(); }
+  });
+}
+
+test('CLI says which error code stopped the rotation when the private manifest cannot be read', { skip: isRoot && 'root reads any file' }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-eacces-'));
+  try {
+    fs.cpSync(path.join(source, 'bin'), path.join(root, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(root, '.next'));
+    // What the first service start found in the image: a file the runtime user does not own and cannot read.
+    fs.writeFileSync(path.join(root, '.next/prerender-manifest.json'), JSON.stringify(original), { mode: 0o000 });
+    const fakeNext = path.join(root, 'node_modules/next/dist/bin/next.js');
+    const marker = path.join(root, 'next-started');
+    fs.mkdirSync(path.dirname(fakeNext), { recursive: true });
+    fs.writeFileSync(fakeNext, `require('fs').writeFileSync(${JSON.stringify(marker)}, 'started')\n`);
+    const result = spawnSync(process.execPath, [path.join(root, 'bin/pi-web.js')], {
+      encoding: 'utf8', timeout: 10000, env: { ...process.env, PI_WEB_NO_OPEN: '1' },
+    });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /could not be read \(EACCES\)\./, 'the add-on log must say which error code stopped the rotation');
+    assert.doesNotMatch(result.stderr, new RegExp(root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'and must not print a path');
+    assert.equal(fs.existsSync(marker), false, 'Next must never be spawned with an unrotated preview id');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the rotation warning carries only a plain error code, never a path or a message', () => {
+  const denied = Object.assign(new Error("EACCES: permission denied, open '/var/cache/pi-agent-preview/preview-props.json'"), { code: 'EACCES' });
+  const warning = getRotationWarning('unreadable', denied);
+  assert.match(warning.split('\n')[0], /^Warning: could not rotate pi-web's preview-mode secrets because .* could not be read \(EACCES\)\.$/);
+  assert.doesNotMatch(warning, /\/var\/cache|permission denied/);
+  for (const code of ['evil\nforged line', 'lower case', 'E'.repeat(40), 42, undefined]) {
+    const odd = getRotationWarning('unreadable', Object.assign(new Error('x'), { code }));
+    assert.equal(odd, getRotationWarning('unreadable'), `a code like ${JSON.stringify(code)} must not reach the log`);
+  }
+  assert.equal(getRotationWarning('unreadable', new SyntaxError('Unexpected token')), getRotationWarning('unreadable'));
+});
+
 test('CLI refuses to start Next when only server/preview-props.json cannot be rotated', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-props-fail-'));
   try {
@@ -192,4 +245,19 @@ test('the image relocates server/preview-props.json and the CI proves the live s
 
   const workflow = read('.github/workflows/build.yml');
   assert.match(workflow, /node --test "\$GITHUB_WORKSPACE\/tests\/preview-live\.test\.mjs"/, 'CI must run the live proof against the real Next build');
+});
+
+test('the image gives the private preview files back to the runtime user after the build-time smoke test that starts Pi Web as root', () => {
+  const dockerfile = fs.readFileSync(path.join(repo, 'Dockerfile'), 'utf8');
+  const smoke = dockerfile.indexOf('node /tmp/omnigent-image-smoke.mjs');
+  assert.ok(smoke > 0, 'the smoke test that starts the real launcher (and so rotates the private files as root) is expected in the image build');
+  const afterSmoke = dockerfile.slice(smoke);
+  // Root-run rotation replaced both files with root-owned ones (0600): put the build-time values back, owned by
+  // UID/GID 1000 and owner-only; the launcher rotates them again at every start.
+  assert.match(afterSmoke, /install -o 1000 -g 1000 -m 0600 \/opt\/piweb-source\/prerender-manifest\.template\.json \/var\/cache\/pi-agent-preview\/prerender-manifest\.json/);
+  assert.match(afterSmoke, /install -o 1000 -g 1000 -m 0600 \/opt\/piweb-source\/preview-props\.template\.json \/var\/cache\/pi-agent-preview\/preview-props\.json/);
+  assert.match(afterSmoke, /chown -R 1000:1000 \/var\/cache\/pi-agent-next \/var\/cache\/pi-agent-preview/);
+  // And the build fails, rather than the first service start, if anything in them still belongs to someone else.
+  assert.match(afterSmoke, /find \/var\/cache\/pi-agent-preview \/var\/cache\/pi-agent-next ! -user 1000/);
+  assert.match(afterSmoke, /stat -c '%u:%g:%a' \/var\/cache\/pi-agent-preview\/prerender-manifest\.json \/var\/cache\/pi-agent-preview\/preview-props\.json/);
 });
