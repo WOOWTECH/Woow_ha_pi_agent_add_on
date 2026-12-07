@@ -127,6 +127,23 @@ jobs:
         bash tests/verify-final-maintenance.sh "$CONTEXT" "$ARCH" \
           "ghcr.io/woowtech/woow-ha-pi-agent-${ARCH}:${VERSION}" \
           "$BUILD_ACTION_IMAGE_ID" "$BUILD_ACTION_DIGEST" "$GITHUB_SHA"
+    - name: Verify installed s6 nonroot runtime without provider turns
+      if: github.event_name == 'pull_request'
+      timeout-minutes: 7
+      env:
+        CONTEXT: ${{ steps.local-context.outputs.context }}
+        ARCH: ${{ matrix.arch }}
+        IMAGE_ID: ${{ steps.addon-image.outputs.imageid }}
+      run: bash tests/verify-final-nonroot.sh "$IMAGE_ID" "$CONTEXT" "$ARCH"
+    - name: Retain nonroot runtime evidence
+      if: always() && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ha-nonroot-runtime-${{ matrix.arch }}
+        path: |
+          ${{ runner.temp }}/ha-nonroot-${{ matrix.arch }}*.json
+          ${{ runner.temp }}/ha-nonroot-${{ matrix.arch }}.log
+        if-no-files-found: warn
     - name: Retain final-image maintenance readback
       if: always() && github.event_name == 'pull_request'
       uses: actions/upload-artifact@v4
@@ -211,6 +228,11 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: 22
+    - name: Nonroot ownership migration and real service-user boundary
+      run: |
+        sudo -n python3 -I -B tests/ha-nonroot-runtime.test.py --require-root
+        python3 -I -B tests/ha-nonroot-supervisor.test.py
+        python3 -I -B tests/ha-nonroot-diagnostics.test.py
     - name: Native maintenance source and upgrade-hook fixtures
       run: |
         python3 -B tests/native-maintenance-integration.test.py
@@ -231,6 +253,8 @@ jobs:
         test "$(git -C "$pi_web_root" rev-parse "refs/tags/$source_ref^{commit}")" = "$source_commit"
         echo "$(jq -er .patchSha256 "$pins")  $patch" | sha256sum --check --strict
         git -C "$pi_web_root" apply "$GITHUB_WORKSPACE/$patch"
+        git -C "$pi_web_root" apply "$GITHUB_WORKSPACE/patches/pi-web-source/preview-rotation.patch"
+        PI_WEB_ROOT="$pi_web_root" node --test "$GITHUB_WORKSPACE/tests/preview-rotation.test.mjs"
         echo "$(jq -er .patchedPackageJsonSha256 "$pins")  $pi_web_root/package.json" | sha256sum --check --strict
         echo "$(jq -er .patchedPackageLockSha256 "$pins")  $pi_web_root/package-lock.json" | sha256sum --check --strict
         cd "$pi_web_root"
@@ -252,6 +276,12 @@ jobs:
         pi_web_root=/opt/piweb-source/package
         npm prune --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$pi_web_root"
         node -e 'for (const name of ["@earendil-works/pi-codemode", "@earendil-works/pi-mcp", "@earendil-works/chord"]) { const p=require(process.argv[1]+"/node_modules/"+name+"/package.json"); if(p.version!=="1.1.0") throw new Error(name+" "+p.version); }' "$pi_web_root"
+    # Next 16.4 compares x-prerender-revalidate with server/preview-props.json. Start the real
+    # launcher on this production tree with the image's private-link layout and ask the server:
+    # the published build-time preview id must stay refused, only the id of the launch honoured.
+    - name: Live proof that only the rotated preview id skips the proxy
+      run: |
+        PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/tests/preview-live.test.mjs"
     - name: Verify shared runtime migration against the image SDK
       run: |
         echo "0914069fb0cf83f258cf81034bb16573f6e4242e8779cea47b4a5e841f98a937  candidate-packages/woowtech-pi-agent-shared-runtime-0.1.6.tgz" | sha256sum --check --strict
