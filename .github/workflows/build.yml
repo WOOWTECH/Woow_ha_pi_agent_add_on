@@ -276,6 +276,16 @@ jobs:
         pi_web_root=/opt/piweb-source/package
         npm prune --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$pi_web_root"
         node -e 'for (const name of ["@earendil-works/pi-codemode", "@earendil-works/pi-mcp", "@earendil-works/chord"]) { const p=require(process.argv[1]+"/node_modules/"+name+"/package.json"); if(p.version!=="1.1.0") throw new Error(name+" "+p.version); }' "$pi_web_root"
+        # The image patches the SDK's extension loader after the build and prune, as here.
+        mapfile -d '' ext_loaders < <(find -H "$pi_web_root" -path '*/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js' -print0)
+        test "${#ext_loaders[@]}" -ge 1
+        node "$GITHUB_WORKSPACE/patches/fix-extension-cache-per-cwd.mjs" "${ext_loaders[@]}"
+        for file in "${ext_loaders[@]}"; do node --check "$file"; done
+    # A chat runs in the project folder, Settings in the agent folder. With the unpatched SDK each
+    # switch evaluated every extension again (25.9 s on woowtech-ha; the MCP page timed out).
+    - name: Live proof that extension code stays cached per working folder
+      run: |
+        PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/patches/tests/extension-cache-live.test.mjs"
     # Next 16.4 compares x-prerender-revalidate with server/preview-props.json. Start the real
     # launcher on this production tree with the image's private-link layout and ask the server:
     # the published build-time preview id must stay refused, only the id of the launch honoured.
@@ -328,7 +338,7 @@ jobs:
         if-no-files-found: ignore
     - name: Ingress shim and ChatGPT OAuth patch tests
       run: |
-        node --test patches/tests/chatgpt-device-id.test.mjs
+        node --test patches/tests/chatgpt-device-id.test.mjs patches/tests/extension-cache-patch.test.mjs
         node --test tests/omnigent-ha.test.mjs tests/paseo-ha.test.mjs tests/paseo-settings-ui.test.mjs tests/paseo-launch.test.mjs tests/settings-socket.test.mjs tests/paseo-runtime-dir.test.mjs tests/paseo-runtime-layers.test.mjs tests/paseo-runtime-owner.test.mjs tests/launcher-stop.test.mjs tests/video-tools-service.test.mjs
         for file in rootfs/usr/local/lib/pi-omnigent-ha/*.mjs rootfs/usr/local/share/pi-omnigent-ha/*.js rootfs/usr/local/lib/pi-paseo-ha/*.mjs rootfs/usr/local/share/pi-paseo-ha/*.js rootfs/usr/local/lib/pi-launch/*.mjs; do node --check "$file"; done
         node tests/shared-agent-state.mjs
