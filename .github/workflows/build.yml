@@ -334,6 +334,7 @@ jobs:
         PI_WEB_ROOT=/opt/piweb-source/package EVIDENCE_DIR="$RUNNER_TEMP/ha-native-evidence" node tests/omnigent-native-browser.mjs
         node tests/omnigent-browser.mjs
         node tests/paseo-browser.mjs
+        EVIDENCE_DIR="$RUNNER_TEMP/ha-native-evidence" node tests/ai-accounts-browser.mjs
     - name: Retain native settings browser evidence
       if: always()
       uses: actions/upload-artifact@v4
@@ -344,8 +345,8 @@ jobs:
     - name: Ingress shim and ChatGPT OAuth patch tests
       run: |
         node --test patches/tests/chatgpt-device-id.test.mjs patches/tests/extension-cache-patch.test.mjs
-        node --test tests/omnigent-ha.test.mjs tests/paseo-ha.test.mjs tests/paseo-settings-ui.test.mjs tests/paseo-launch.test.mjs tests/settings-socket.test.mjs tests/paseo-runtime-dir.test.mjs tests/paseo-runtime-layers.test.mjs tests/paseo-runtime-owner.test.mjs tests/launcher-stop.test.mjs tests/video-tools-service.test.mjs
-        for file in rootfs/usr/local/lib/pi-omnigent-ha/*.mjs rootfs/usr/local/share/pi-omnigent-ha/*.js rootfs/usr/local/lib/pi-paseo-ha/*.mjs rootfs/usr/local/share/pi-paseo-ha/*.js rootfs/usr/local/lib/pi-launch/*.mjs; do node --check "$file"; done
+        node --test tests/omnigent-ha.test.mjs tests/paseo-ha.test.mjs tests/paseo-settings-ui.test.mjs tests/paseo-launch.test.mjs tests/settings-socket.test.mjs tests/paseo-runtime-dir.test.mjs tests/paseo-runtime-layers.test.mjs tests/paseo-runtime-owner.test.mjs tests/launcher-stop.test.mjs tests/video-tools-service.test.mjs tests/ai-accounts-ha.test.mjs
+        for file in rootfs/usr/local/lib/pi-omnigent-ha/*.mjs rootfs/usr/local/share/pi-omnigent-ha/*.js rootfs/usr/local/lib/pi-paseo-ha/*.mjs rootfs/usr/local/share/pi-paseo-ha/*.js rootfs/usr/local/lib/pi-ai-accounts-ha/*.mjs rootfs/usr/local/share/pi-ai-accounts-ha/*.js rootfs/usr/local/lib/pi-launch/*.mjs; do node --check "$file"; done
         node tests/shared-agent-state.mjs
         node tests/cli-wrappers.mjs
         node --check patches/patch-chatgpt-device-id.mjs
