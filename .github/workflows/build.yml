@@ -232,6 +232,8 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: 22
+    - name: Backup exclude list (Supervisor matching)
+      run: python3 -I -B tests/backup-exclude-contract.test.py
     - name: Nonroot ownership migration and real service-user boundary
       run: |
         sudo -n python3 -I -B tests/ha-nonroot-runtime.test.py --require-root
