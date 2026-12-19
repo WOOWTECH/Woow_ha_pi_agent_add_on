@@ -20,7 +20,14 @@ def patterns():
     text = (ROOT / "config.yaml").read_text(encoding="utf-8")
     block = re.search(r"^backup_exclude:\n((?:[ \t]+(?:-.*|#.*)\n)+)", text, re.M)
     assert block, "backup_exclude list not found"
-    return [m.group(1) for m in re.finditer(r'^[ \t]+-[ \t]+"([^"]+)"', block.group(1), re.M)]
+    found = [m.group(1) for m in re.finditer(r'^[ \t]+-[ \t]+"([^"]+)"', block.group(1), re.M)]
+    # This reader only knows double-quoted items in one unbroken block. Supervisor reads the YAML, so an
+    # item in another form, or one after a blank line, would apply without being checked here.
+    items = [line for line in block.group(1).splitlines() if line.lstrip().startswith("-")]
+    assert len(items) == len(found), "every backup_exclude item must be double-quoted"
+    rest = text[block.end():]
+    assert re.match(r"[A-Za-z_]", rest) or rest == "", "backup_exclude must end at the next top-level key"
+    return found
 
 
 def excluded(relative, pats):
@@ -54,6 +61,10 @@ class BackupExcludeContract(unittest.TestCase):
     def test_user_data_and_installed_tools_stay_in_the_backup(self):
         for rel in ("pi-agent/sessions/abc.jsonl",
                     "pi-agent/auth.json",
+                    "pi-agent/home/.claude/.credentials.json",
+                    "pi-agent/home/.claude.json",
+                    "pi-agent/home/.codex/auth.json",
+                    "pi-agent/home/.omnigent/config.yaml",
                     "pi-agent/models.json",
                     "pi-agent/ai-accounts/claude/a.json",
                     "pi-agent/rclone/rclone.conf",
