@@ -1,3 +1,19 @@
+## 0.15.42
+
+- 設定 → Agent Connect：按「啟動服務」後，頁面每秒查一次狀態（原本每次回應後再等 3 秒），最長仍是 120 秒，確認啟動後立刻停止查詢。照 pi1 實測的時間線（按下後 10.5 秒 Paseo 起來、每次查詢約 1.2 秒），「服務已啟動」平均早約 1.4 秒出現。
+- 啟動失敗時，頁面依外掛的錯誤代碼用白話說明原因（例如 DAEMON_IDENTITY_UNSAFE：背景服務的身分檔權限太寬，常見於舊版留下的檔案），不再只寫「請查看外掛紀錄」。bridge 只傳出代碼與時間（`errorCode`、`errorAt`），而且只放行外掛自己的代碼；Node 或系統的代碼一律顯示為 RUNTIME_FAILED。上一次啟動留下的錯誤不會再讓這次啟動提早結束。
+- 外掛沒有排程啟動時（例如 Agent Connect 0.1.28 遇到 0.11.2 時代留下的停止紀錄，pi1 實際遇過），頁面看到啟動的回應就立刻說明，不再空等 120 秒。外掛本身不變（仍是 0.1.28）。
+- AI 帳號：`store.mjs` 換成 Podman 與原生版的同一份檔案（多了 `linkPolicy`／`containRoot`／`claudeCredentials` 選項）。本 add-on 不使用這些選項，登入、切換、登出的行為不變。
+- 這三個檔案（`app.js`、`bridge.mjs`、`store.mjs`）與 Podman 0.12.0-r15 位元組相同。
+- 測試：新增 `tests/paseo-settings-page.test.mjs`（假時鐘重播 pi1 的時間線，8 項）、`tests/ai-accounts-contain.test.mjs`（7 項）並加進 CI；`tests/paseo-ha.test.mjs` 與 `tests/paseo-contract.test.mjs` 加上新欄位；`tests/paseo-settings-browser.mjs` 用 Chromium 重播同樣的時間線（本機執行，不進 CI）。
+
+- Settings → Agent Connect: after 啟動服務 the page asks for the status every second (it asked 3 s after each answer), still for at most 120 s, and stops as soon as the start is confirmed. On the timelines measured on pi1 (Paseo up 10.5 s after the click, 1.2 s per status answer) 「服務已啟動」 shows about 1.4 s sooner on average.
+- When a start fails, the page says why in plain Traditional Chinese from the plugin's own error code (for example DAEMON_IDENTITY_UNSAFE: the daemon's identity file is too open, as left by an older release) instead of only 「請查看外掛紀錄」. The bridge passes only the code and its time (`errorCode`, `errorAt`) and only the plugin's own codes; a Node or system code becomes RUNTIME_FAILED. An error left from an earlier start no longer ends a new one.
+- When the plugin does not schedule the start (Agent Connect 0.1.28 with an off left from the 0.11.2 era, as found on pi1), the page says so with the start's answer instead of waiting 120 s. The plugin itself is unchanged (0.1.28).
+- AI 帳號: `store.mjs` is now the same file as Podman and Native (new `linkPolicy`/`containRoot`/`claudeCredentials` options). This add-on does not use them; login, switch and sign-out behave as before.
+- These three files (`app.js`, `bridge.mjs`, `store.mjs`) are byte-identical to Podman 0.12.0-r15.
+- Tests: new `tests/paseo-settings-page.test.mjs` (pi1 timelines on a fake clock, 8 tests) and `tests/ai-accounts-contain.test.mjs` (7 tests), both in CI; `tests/paseo-ha.test.mjs` and `tests/paseo-contract.test.mjs` cover the new fields; `tests/paseo-settings-browser.mjs` replays the same timelines in Chromium (run locally, not in CI).
+
 ## 0.15.41
 
 - 備份：`home/.cache`（uv、npm 與各 CLI 的快取）和 Omnigent 外掛的 uv 下載快取（`omnigent-plugin/uv-cache`）不再放進 Home Assistant 備份。舊規則 `**/home/**/.cache/**` 其實擋不到 `home/.cache`：Supervisor 用完整路徑從右邊比對，`**` 只算一層。2026-12-19 的一份真實備份（檔案 2,944,716,800 bytes）裡還帶著這兩個資料夾，解壓後分別是 411 MiB 和 539 MiB；照新規則，備份檔約 2.43 GB（少約 0.5 GB）。

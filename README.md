@@ -46,6 +46,7 @@
 - **Watchdog.** Supervisor probes `/api/home`; hangs auto-restart.
 - **Smart Tasks built in (0.15.26).** Agent Connect bundles Better Paseo 1.7.0 in the official Paseo 0.17.4 daemon. Tasks start enabled; chat enhancements and plugin self-update are disabled. Pairing, server identity, conversations and task data stay in the existing Paseo data directory across updates.
 - **AI accounts tab (0.15.38).** Settings → AI 帳號 logs in Claude Code (official sign-in page, code pasted back) and Codex (one-time device code) from the page, keeps several accounts per CLI and switches the active one with one click. This host only; see DOCS.
+- **Agent Connect start feedback (0.15.42).** After 啟動服務 the settings page checks every second, says in plain words why a start failed (from the plugin's error code), and says at once when the plugin did not start anything.
 
 ## Quick Start
 
