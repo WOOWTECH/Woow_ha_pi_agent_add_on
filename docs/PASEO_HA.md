@@ -31,6 +31,22 @@ interrupt a running conversation. Store version comparison and the
 mock-Supervisor upgrade check gate publication; no HA image is built locally,
 and no real HAOS upgrade or provider acceptance is claimed here.
 
+## Start progress and failure reasons (0.15.42)
+
+After 啟動服務 the Agent Connect page asks for the status every second (one
+request per second, or 200 ms after a slower answer) until the start is
+confirmed, fails, or 120 s pass; it never retries a start or stop by itself. A
+failure is explained from the plugin's error code, which the bridge passes as
+`errorCode`/`errorAt` (plugin codes only; Node and system codes become
+RUNTIME_FAILED; nothing else from the plugin's state leaves the bridge). An
+error recorded before this start no longer ends it. If the plugin answers the
+start without scheduling it (phase still `disabled`), the page says so at once
+instead of waiting 120 s. The bundled plugin is unchanged (Agent Connect
+0.1.28). `app.js` and `bridge.mjs` are the same files as Podman 0.12.0-r15;
+`tests/paseo-settings-page.test.mjs` covers this on a fake clock and
+`tests/paseo-settings-browser.mjs` replays the pi1 timelines in Chromium (needs
+a preinstalled Playwright; not run in CI, as in Podman).
+
 ## Startup feedback (0.15.27)
 
 The settings page shows progress immediately and checks readiness after the
