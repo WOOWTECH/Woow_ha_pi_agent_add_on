@@ -234,6 +234,14 @@ jobs:
         node-version: 22
     - name: Backup exclude list (Supervisor matching)
       run: python3 -I -B tests/backup-exclude-contract.test.py
+    # After an HA restore (files 0644, directories 0755) pi-agent-init gives the Agent Connect and Paseo
+    # identity entries 0600/0700 back. The file list is checked against the vendored plugin's own names.
+    - name: Agent Connect identity modes after a restore
+      run: |
+        archive="$(jq -er '.agentConnect.archive' cli-runtime/versions.json)"
+        mkdir -p "$RUNNER_TEMP/agent-connect-src"
+        tar -xzf "$archive" -C "$RUNNER_TEMP/agent-connect-src"
+        PASEO_PLUGIN_SRC="$RUNNER_TEMP/agent-connect-src/package/src" python3 -I -B tests/identity-modes.test.py
     - name: Nonroot ownership migration and real service-user boundary
       run: |
         sudo -n python3 -I -B tests/ha-nonroot-runtime.test.py --require-root
