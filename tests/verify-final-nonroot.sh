@@ -61,7 +61,8 @@ for _ in $(seq 1 90); do
   [[ "$(docker inspect -f '{{.State.Running}}' "$name")" == true ]] || break
   # pi-web/run exports LOG_LEVEL and execs pi-agent-as-user -> runtime start -> node launch.mjs (pi-web);
   # nothing else sets LOG_LEVEL=warn. Read /proc with python: no pgrep dependency, no self-match.
-  if docker exec "$name" /usr/bin/python3 -I -c '
+  # As uid 1000: pi-web runs as 1000 and root without CAP_SYS_PTRACE cannot read another uid's environ.
+  if docker exec -u 1000 "$name" /usr/bin/python3 -I -c '
 import pathlib, sys
 for d in pathlib.Path("/proc").glob("[0-9]*"):
     try:
