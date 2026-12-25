@@ -1,3 +1,23 @@
+## 0.15.44
+
+- 備份：語音模型和 Codex 的暫存連結不再放進 Home Assistant 備份，其他行為不變（只改 `backup_exclude`）。
+  - `**/daemon/models/local-speech`：Paseo 的本機語音模型（聽寫與語音；sherpa-onnx Parakeet、Whisper、TTS 語音、silero VAD），整個資料夾，含 `.downloads/` 裡的下載檔（預設約 482 MB）、下載到一半的 `*.tmp-*`、解壓中的 `*.extracting/` 和已解壓的模型。本 add-on 出過的每一版 Paseo（0.15.5～0.15.43 內建的 0.11.2、0.17.4、0.17.5、0.18.1）都放在 `pi-agent/pi-paseo/daemon/models/local-speech`，所以從舊版升上來、早就下載過模型的機器也一併排除。
+  - `**/home/.paseo/models/local-speech`：手動執行 Paseo 指令（沒有經過 Agent Connect）時的上游預設位置。
+  - `**/home/.codex/tmp`：Codex 每次啟動重建的 `tmp/arg0`、`tmp/arg0-linux` 符號連結（指向映像檔裡的程式）；PaaS 還原端會把它們判成不安全項目、拒收整份備份。
+  - 用 2026-12-25 一份真實 0.15.43 備份的檔名清單照 Supervisor 的比對方式重算：解壓後 486.1 MB 變成 3.7 MB，少掉的只有語音模型資料夾和 `home/.codex/tmp`；Agent Connect 與 Paseo 的身分檔（`pi-paseo/host-registration.json`、`daemon/daemon-keypair.json`、`daemon/server-id` 等）、登入檔、對話紀錄、工作區與四個技能連結都照舊在備份裡。
+  - 還原後要用聽寫時，Paseo 會自動重新下載模型（第一次會等下載完成）。語音聽寫預設仍是關閉（0.15.42 起）。
+  - 還原端（PaaS）要逐字比對 `backup_exclude` 清單，新清單在還原端加入 0.15.44 之前會顯示清單不符。
+- 測試：`tests/backup-exclude-contract.test.py` 新增 3 項：每一種語音模型路徑（含舊版位置）和 Codex 連結都要被排除；Paseo 身分檔、Codex 登入與對話、技能連結、使用者自己名為 `models/local-speech` 或 `tmp` 的資料夾都要留在備份。換回 0.15.43 的清單有 17 個樣本路徑不過。
+
+- Backups: speech models and Codex's temporary links no longer go into Home Assistant backups. Nothing else changes (only `backup_exclude`).
+  - `**/daemon/models/local-speech`: Paseo's local speech models (dictation and voice; sherpa-onnx Parakeet, Whisper, TTS voices, silero VAD), the whole folder, including the download in `.downloads/` (about 482 MB by default), partial `*.tmp-*` downloads, `*.extracting/` folders and extracted models. Every Paseo this add-on shipped (0.11.2, 0.17.4, 0.17.5 and 0.18.1 in 0.15.5–0.15.43) keeps them in `pi-agent/pi-paseo/daemon/models/local-speech`, so machines upgraded from older versions that already downloaded a model are covered too.
+  - `**/home/.paseo/models/local-speech`: upstream Paseo's default location when the Paseo CLI is run by hand (not through Agent Connect).
+  - `**/home/.codex/tmp`: the `tmp/arg0` and `tmp/arg0-linux` symlinks Codex recreates at every start (they point into the image); the PaaS restore side rejects them as unsafe entries and refuses the whole backup.
+  - Replaying Supervisor's matching over the file list of a real 0.15.43 backup from 2026-12-25: 486.1 MB unpacked becomes 3.7 MB; only the speech model folder and `home/.codex/tmp` drop out. The Agent Connect and Paseo identity files (`pi-paseo/host-registration.json`, `daemon/daemon-keypair.json`, `daemon/server-id` and others), sign-in files, sessions, workspaces and the four skill links stay in the backup.
+  - After a restore, Paseo downloads the model again when dictation is used (the first use waits for the download). Dictation stays off by default (since 0.15.42).
+  - The restore side (PaaS) compares the `backup_exclude` list word for word, so it reports a list mismatch until it adds 0.15.44.
+- Tests: three new cases in `tests/backup-exclude-contract.test.py`: every speech model path (old locations included) and the Codex links must be excluded; the Paseo identity files, Codex sign-in and sessions, skill links and a user's own folder named `models/local-speech` or `tmp` must stay. With the 0.15.43 list, 17 sample paths fail.
+
 ## 0.15.43
 
 - 修正：Home Assistant Core 執行中重新啟動本 add-on（手動重啟、watchdog、更新 add-on）時，Core 記下 `ValueError: Overwriting panel local_woow_ha_pi_agent`（ERROR，附 traceback），Supervisor 記下 `Failed to update the Ingress panel`（WARNING）。原因：`pi-agent-init` 每次啟動都送 `{"ingress_panel": true}`，原本的註解說面板已開時是 no-op，其實不是：Supervisor 收到就重新註冊面板，Core 拒絕覆蓋已存在的面板。現在先讀 `/addons/self/info`，面板是關的才送；已開就只記一行 info；讀不到（Supervisor 沒回應或回應裡沒有 `ingress_panel`）就記 WARNING、不送，因為面板已開時盲送正是錯誤的來源，這時請在資訊頁手動打開「在側邊欄顯示」。讀取和寫入一樣優先走 add-on 自己的 Unix socket，沒有 socket 才退回 TCP 加 token；用 curl 而不用 bashio 的 API 函式（呼叫失敗時會記 ERROR）。與 code-server add-on 的修正相同（pipeline #279）。第一次安裝或完整還原後（面板是關的）行為不變：照樣自動打開側邊欄。
