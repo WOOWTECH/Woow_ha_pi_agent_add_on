@@ -259,38 +259,43 @@ jobs:
         pins=patches/pi-web-source/build-pins.json
         source_ref="$(jq -er .sourceRef "$pins")"
         source_commit="$(jq -er .sourceCommit "$pins")"
-        patch="patches/pi-web-source/pi-web-0.12.0-next-16.4.6.patch"
         pi_web_root=/opt/piweb-source/package
         sudo mkdir -p "$(dirname "$pi_web_root")"
         sudo chown -R "$(id -u):$(id -g)" /opt/piweb-source
         git clone --depth=1 --branch "$source_ref" https://github.com/agegr/pi-web.git "$pi_web_root"
         test "$(git -C "$pi_web_root" rev-parse HEAD)" = "$source_commit"
         test "$(git -C "$pi_web_root" rev-parse "refs/tags/$source_ref^{commit}")" = "$source_commit"
-        echo "$(jq -er .patchSha256 "$pins")  $patch" | sha256sum --check --strict
-        git -C "$pi_web_root" apply "$GITHUB_WORKSPACE/$patch"
-        git -C "$pi_web_root" apply "$GITHUB_WORKSPACE/patches/pi-web-source/preview-rotation.patch"
+        # The three shared source patches, in build-pins order, each hash-checked first (as the Dockerfile does).
+        test "$(jq -er '.sourcePatches | length' "$pins")" = 3
+        test "$(jq -er '.sourcePatches[0].sha256' "$pins")" = "$(jq -er .patchSha256 "$pins")"
+        while read -r sha patch; do
+          echo "$sha  $patch" | sha256sum --check --strict
+          git -C "$pi_web_root" apply "$GITHUB_WORKSPACE/$patch"
+        done < <(jq -er '.sourcePatches[] | "\(.sha256) \(.patch)"' "$pins")
         PI_WEB_ROOT="$pi_web_root" node --test "$GITHUB_WORKSPACE/tests/preview-rotation.test.mjs"
         echo "$(jq -er .patchedPackageJsonSha256 "$pins")  $pi_web_root/package.json" | sha256sum --check --strict
         echo "$(jq -er .patchedPackageLockSha256 "$pins")  $pi_web_root/package-lock.json" | sha256sum --check --strict
         cd "$pi_web_root"
         npm ci --include=dev --no-fund
         npm audit --audit-level=high --no-fund
+        # The unit tests the source patches add or touch (symlink rotation, Settings tabs), on the patched tree.
+        node --experimental-strip-types --test lib/rotate-preview-secrets.test.mjs lib/settings-navigation.test.mjs \
+          lib/woow-embedded-settings.test.mjs components/SettingsPanel.test.mjs
         mapfile -d '' path_utils < <(find "$pi_web_root" -path '*@earendil-works/*/dist/*/tools/path-utils.js' -print0)
         test "${#path_utils[@]}" -ge 1
         node "$GITHUB_WORKSPACE/patches/fix-unicode-space-paths.mjs" "${path_utils[@]}"
         NEXT_TELEMETRY_DISABLED=1 npm run build
         test "$(node -p 'require("./node_modules/next/package.json").version')" = "$(jq -er .nextVersion "$GITHUB_WORKSPACE/$pins")"
-        node "$GITHUB_WORKSPACE/patches/patch-chatgpt-device-id.mjs" "$pi_web_root/.next/server/app/api/auth/login/[provider]/route.js"
-        node --check "$pi_web_root/.next/server/app/api/auth/login/[provider]/route.js"
-        # Diagnostic first, so one failing run reports every build-derived pin
-        # (Next module IDs embed the absolute build root). It never gates the job.
-        PIN_BLOCK_SIZE=2048 PIN_DUMP="${PIN_DUMP:-}" node "$GITHUB_WORKSPACE/patches/print-compiled-settings-pins.mjs" "$pi_web_root" || true
-        PI_WEB_ROOT="$pi_web_root" node --test "$GITHUB_WORKSPACE/patches/tests/omnigent-settings.test.mjs"
+        test "$(cat .next/BUILD_ID)" = "$(jq -er .buildId "$GITHUB_WORKSPACE/$pins")"
+        # Pi Web 0.25.0 passes the ChatGPT device ID itself: no patch, but fail if that wiring goes away.
+        PI_WEB_ROOT="$pi_web_root" node --test "$GITHUB_WORKSPACE/patches/tests/chatgpt-device-id-upstream.test.mjs"
     - name: Prepare Pi Web production dependencies as the image does
       run: |
         pi_web_root=/opt/piweb-source/package
         npm prune --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$pi_web_root"
-        node -e 'for (const name of ["@earendil-works/pi-codemode", "@earendil-works/pi-mcp", "@earendil-works/chord"]) { const p=require(process.argv[1]+"/node_modules/"+name+"/package.json"); if(p.version!=="1.1.0") throw new Error(name+" "+p.version); }' "$pi_web_root"
+        # SDK 1.11 depends on pi-codemode 1.11 itself; the 0.12-era nested 1.1.0 pin must not come back.
+        node -e 'const root=process.argv[1], want=require(process.argv[2]).piSdkVersion; const sdk=require(root+"/node_modules/@earendil-works/pi-coding-agent/package.json"); if(sdk.version!==want) throw new Error("pi-coding-agent "+sdk.version); if(require("fs").existsSync(root+"/node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-codemode")) throw new Error("nested pi-codemode")' "$pi_web_root" "$GITHUB_WORKSPACE/patches/pi-web-source/build-pins.json"
+        node "$GITHUB_WORKSPACE/patches/tests/pi-sdk-cjk-paths.mjs" "$pi_web_root"
         # The image patches the SDK's extension loader after the build and prune, as here.
         mapfile -d '' ext_loaders < <(find -H "$pi_web_root" -path '*/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js' -print0)
         test "${#ext_loaders[@]}" -ge 1
@@ -301,12 +306,15 @@ jobs:
     - name: Live proof that extension code stays cached per working folder
       run: |
         PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/patches/tests/extension-cache-live.test.mjs"
-    # Next 16.4 compares x-prerender-revalidate with server/preview-props.json. Start the real
+    # Next 16.4+ compares x-prerender-revalidate with server/preview-props.json. Start the real
     # launcher on this production tree with the image's private-link layout and ask the server:
     # the published build-time preview id must stay refused, only the id of the launch honoured.
+    # The shared container-layout proof adds the update-refusing pi-web wrapper, the Settings tabs
+    # in the served chunks and the ChatGPT sign-in on the same read-only layout.
     - name: Live proof that only the rotated preview id skips the proxy
       run: |
         PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/tests/preview-live.test.mjs"
+        PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/patches/tests/container-layout-live.test.mjs"
     - name: Verify shared runtime migration against the image SDK
       run: |
         echo "0914069fb0cf83f258cf81034bb16573f6e4242e8779cea47b4a5e841f98a937  candidate-packages/woowtech-pi-agent-shared-runtime-0.1.6.tgz" | sha256sum --check --strict
@@ -339,7 +347,6 @@ jobs:
         sudo apt-get update && sudo apt-get install -y nginx
         npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/ha-browser" playwright@1.62.1
         node "$RUNNER_TEMP/ha-browser/node_modules/playwright/cli.js" install --with-deps chromium
-        node patches/patch-omnigent-settings.mjs /opt/piweb-source/package
         export PLAYWRIGHT_MODULE="$RUNNER_TEMP/ha-browser/node_modules/playwright/index.mjs"
         PI_WEB_ROOT=/opt/piweb-source/package EVIDENCE_DIR="$RUNNER_TEMP/ha-native-evidence" node tests/omnigent-native-browser.mjs
         node tests/omnigent-browser.mjs
@@ -352,14 +359,14 @@ jobs:
         name: ha-native-settings-browser
         path: ${{ runner.temp }}/ha-native-evidence
         if-no-files-found: ignore
-    - name: Ingress shim and ChatGPT OAuth patch tests
+    - name: Ingress shim and patch tests
       run: |
-        node --test patches/tests/chatgpt-device-id.test.mjs patches/tests/extension-cache-patch.test.mjs
+        node --test patches/tests/extension-cache-patch.test.mjs
         node --test tests/omnigent-ha.test.mjs tests/paseo-ha.test.mjs tests/paseo-settings-ui.test.mjs tests/paseo-settings-page.test.mjs tests/paseo-launch.test.mjs tests/settings-socket.test.mjs tests/paseo-runtime-dir.test.mjs tests/paseo-runtime-layers.test.mjs tests/paseo-runtime-owner.test.mjs tests/launcher-stop.test.mjs tests/video-tools-service.test.mjs tests/ai-accounts-ha.test.mjs tests/ai-accounts-contain.test.mjs
         for file in rootfs/usr/local/lib/pi-omnigent-ha/*.mjs rootfs/usr/local/share/pi-omnigent-ha/*.js rootfs/usr/local/lib/pi-paseo-ha/*.mjs rootfs/usr/local/share/pi-paseo-ha/*.js rootfs/usr/local/lib/pi-ai-accounts-ha/*.mjs rootfs/usr/local/share/pi-ai-accounts-ha/*.js rootfs/usr/local/lib/pi-launch/*.mjs; do node --check "$file"; done
         node tests/shared-agent-state.mjs
         node tests/cli-wrappers.mjs
-        node --check patches/patch-chatgpt-device-id.mjs
+        sh -n patches/pi-web-wrapper.sh
         node tests/shim-routes.mjs
         node tests/haos-network-contract.mjs
         node tests/cli-image-layers.mjs

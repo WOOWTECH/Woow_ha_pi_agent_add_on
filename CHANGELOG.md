@@ -1,3 +1,28 @@
+## 0.16.0
+
+- Pi Web 從 0.12.0 升到 **0.25.0**（上游 `agegr/pi-web` v0.25.0 = `167d493f`，Next.js 16.5.1、Pi SDK 1.11.0）。照舊從固定的上游原始碼建置，不用 npm 的預編譯版。外掛不換：Omnigent 0.3.44、Agent Connect 0.1.29、共用 runtime 0.1.6、Paseo daemon 0.18.1。
+- 三支原始碼補丁跟 PaaS k3s、Podman 逐位元組相同（`patches/pi-web-source/build-pins.json` 的 `sourcePatches`，依序套用，套用前先驗 sha256）：
+  - 依賴：與 Native 0.2.25 相同的 package.json/lock（parse5 8.1.1、semver 7.8.6、dompurify、ws 8.23.1、es-toolkit、hast-util-* 的 overrides；HA 原本多的 ws override 已內含），加上固定的 Next build id。建置時的 `npm audit --audit-level=high` 照舊擋關。
+  - 預覽密鑰輪替：0.25 上游每次啟動都轉兩個密鑰檔，轉不了就拒絕啟動，但暫存檔寫在 root 擁有的 `.next` 裡，服務帳號（UID 1000）會一直起不來。補丁改成穿過連結寫進 `/var/cache/pi-agent-preview`。原本的 `preview-rotation.patch` 刪除。
+  - 設定分頁：Omnigent、Agent Connect、AI 帳號三個分頁改成原始碼補丁（id、標籤、順序、`?embedded=1` 網址都和 0.12 相同）。框架網址在瀏覽器端用 nginx 注入的 `window.__INGRESS_PATH__` 組出，不再修改編譯後的 chunk（`patch-omnigent-settings.mjs`、`print-compiled-settings-pins.mjs` 刪除）。
+- 不再需要的修補：ChatGPT 登入的裝置 ID（0.25 上游自己傳，`patch-chatgpt-device-id.mjs` 刪除，改成測試確認接線還在）、全形空白檔名（SDK 1.11 上游已修，`fix-unicode-space-paths.mjs` 換成 Native 0.2.25 版，只回報 upstream already fixed，並以真 SDK 實測）。擴充快取每資料夾一份（`fix-extension-cache-per-cwd.mjs`）照 SDK 1.11 的 `pathsEqual()` 重寫，仍然需要。
+- `pi-web update`：0.25 新增的指令會裝 npm 上未修補的 Pi Web，`/usr/local/bin/pi-web` 改成 wrapper（`patches/pi-web-wrapper.sh`），`update` 和 `update --check` 一律拒絕；映像另設 `PI_WEB_SKIP_VERSION_CHECK=1`，不顯示「有新版」提示。
+- 備份：再排除 `**/pi-agent/pi-web-run`（0.25 記錄執行中 server 的 pid／port，每次啟動重寫）。還原端（PaaS）逐字比對 `backup_exclude`，加入這一項之前會顯示清單不符。
+- 行為改變：
+  - 設定畫面：0.25 在設定開著時保留看過的分頁（隱藏），所以 Omnigent 分頁的登入表單改成「關閉設定時」才卸載，切到別的分頁不再清空。手機的設定改成先列出分頁、進入後有「返回」，不再是下拉選單。
+  - 預覽密鑰轉不了時，log 訊息改成上游的「Cannot start pi-web safely. .next/server/preview-props.json could not be read.」，不再附 EACCES 等錯誤碼。
+  - 0.13～0.25 的上游新功能（Debug 面板、side chat、HTML 預覽、web cards、佇列模式、通知設定、外掛停用／啟用等）都在。Ingress 路徑改寫照舊以 `/api/` 前綴比對，新路由已加進 `tests/shim-routes.mjs`。
+- 退回 0.15.46：SDK 的對話格式仍是第 3 版，舊版讀得到 0.16.0 的對話；0.25 寫進 settings.json 的新鍵舊版會忽略。
+- 測試：`tests/preview-rotation.test.mjs` 改寫成 0.25 的介面；`tests/omnigent-native-browser.mjs` 改成 0.25 的設定畫面（手機的分頁清單、分頁保留到關閉設定）；`tests/versions.test.mjs` 檢查三支補丁的 sha256、套用順序、wrapper 與 Dockerfile／CI 不再引用舊補丁；映像 smoke 檢查 `pi-web version`＝0.25.0、`pi-web update` 被拒；CI 另跑共用的 `container-layout-live`、`chatgpt-device-id-upstream`、`pi-sdk-cjk-paths`。
+
+- Pi Web moves from 0.12.0 to **0.25.0** (upstream `agegr/pi-web` v0.25.0 = `167d493f`, Next.js 16.5.1, Pi SDK 1.11.0), still built from the pinned upstream source. The plugins stay: Omnigent 0.3.44, Agent Connect 0.1.29, shared runtime 0.1.6, Paseo daemon 0.18.1.
+- Three source patches, byte-identical with the PaaS k3s and Podman packages (`sourcePatches` in `patches/pi-web-source/build-pins.json`, applied in order, each hash-checked first): the dependency overrides of native 0.2.25 plus a fixed Next build id (the `npm audit --audit-level=high` gate stays); preview-secret rotation that writes through the links into `/var/cache/pi-agent-preview` (upstream 0.25 rotates at every start and refuses to start when it cannot, but put its temp file in the root-owned `.next`; replaces `preview-rotation.patch`); and Settings › Omnigent, Agent Connect and AI 帳號 as source, with the same ids, labels, order and `?embedded=1` addresses as 0.12, the frame address built in the browser from nginx's `window.__INGRESS_PATH__` (replaces the compiled-chunk patch).
+- No longer patched: the ChatGPT sign-in device ID (Pi Web 0.25 passes it; a test fails the build if that wiring goes away) and CJK spaces in paths (fixed in SDK 1.11; the native 0.2.25 patcher reports "upstream already fixed" and a live SDK check runs). The per-folder extension cache patch is rewritten for SDK 1.11's `pathsEqual()`.
+- `pi-web update` (new in 0.25) would install an unpatched npm Pi Web: `/usr/local/bin/pi-web` is now a wrapper that refuses `update` and `update --check`; the image sets `PI_WEB_SKIP_VERSION_CHECK=1`.
+- Backups also leave out `**/pi-agent/pi-web-run` (0.25's records of running servers, rewritten at every start). The PaaS restore side compares `backup_exclude` verbatim and reports a mismatch until it knows this entry.
+- Behaviour changes: Pi Web 0.25 keeps visited Settings sections mounted (hidden) while Settings is open, so the Omnigent sign-in form is cleared when Settings closes rather than when another tab is chosen; on a phone, Settings opens at a section list with Back instead of a drop-down. A failed preview rotation logs upstream's "Cannot start pi-web safely. … could not be read." without an error code.
+- Rolling back to 0.15.46 keeps conversations readable (SDK session format 3 unchanged); 0.12 ignores the new settings.json keys.
+
 ## 0.15.46
 
 - 修正：記錄等級選 `warn` 後 add-on 起不來（`FATAL: Unknown log_level: warn`，容器停止）。設定頁提供 `warn`（與 PaaS、Podman 相同），但基底映像的記錄等級設定程序和 bashio 只認得 `warning`。現在 `warn` 對 bashio 視為 `warning`，pi-web 照樣收到 `LOG_LEVEL=warn`。原本選了 `warn` 而起不來的 add-on，升級後不用改設定就能啟動。

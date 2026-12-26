@@ -19,7 +19,8 @@
 // The shim source is not duplicated here — it is extracted from nginx.conf at
 // run time, so this test cannot drift from what is actually served.
 //
-// Verified against pi-web 0.12.0; includes its MCP/OAuth routes.
+// Verified against pi-web 0.25.0; includes the MCP/OAuth routes of 0.12.0 and
+// every route 0.25.0 added that the browser calls.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -40,7 +41,7 @@ const calls = { fetch: [], eventsource: [], xhr: [] };
 const g = globalThis;
 g.location = { origin: "http://homeassistant.local:8123" };
 g.window = g;
-g.fetch = (u) => { calls.fetch.push(String(u)); return Promise.resolve(); };
+g.fetch = (u, o) => { calls.fetch.push(String(u)); calls.init = o; return Promise.resolve(); };
 function ES(u){ calls.eventsource.push(String(u)); }
 g.EventSource = ES;
 g.XMLHttpRequest = function(){}; 
@@ -54,7 +55,8 @@ g.Request = class {
 };
 g.URL = URL;
 g.history = { pushState(){}, replaceState(){} };
-g.Element = { prototype: { setAttribute(){} } };
+const attributes = [];
+g.Element = { prototype: { setAttribute(n, v){ attributes.push([n, v]); } } };
 g.HTMLLinkElement = undefined; g.HTMLScriptElement = undefined; g.HTMLImageElement = undefined;
 // A serviceWorker container that mimics Home Assistant's: HA registers its own
 // worker at scope "/" on the SAME origin the ingress iframe lives on, so every
@@ -76,7 +78,7 @@ const js = extractShim().replace(
 );
 new Function(js)();
 
-// Routes pi-web 0.12.0 calls from the browser, including MCP management and OAuth.
+// Routes pi-web calls from the browser, including MCP management and OAuth.
 const ROUTES = [
   ["/api/home",                          true,  "0.8.4 baseline"],
   ["/api/sessions",                      true,  "0.8.4 baseline"],
@@ -99,6 +101,21 @@ const ROUTES = [
   ["/api/provider-usage/query",           true,  "0.12.0 provider usage"],
   ["/api/sessions/ui-state",              true,  "0.12.0 session UI state"],
   ["/api/agent/running",                  true,  "0.12.0 running agents"],
+  ["/api/agent/debug",                    true,  "0.25.0 NEW — debug panel"],
+  ["/api/agent/debug?session=s-1",        true,  "0.25.0 NEW — debug panel for one session"],
+  ["/api/file-index/browse?cwd=%2Fdata%2Fpi-agent&path=src", true, "0.25.0 NEW — @ path completion"],
+  ["/api/html-preview/tok123/index.html", true,  "0.25.0 NEW — HTML preview page"],
+  ["/api/html-preview/tok123/css/site.css", true, "0.25.0 NEW — HTML preview subresource"],
+  ["/api/http-proxy",                     true,  "0.25.0 NEW — HTTP proxy setting"],
+  ["/api/notices",                        true,  "0.25.0 NEW — transcript notices"],
+  ["/api/queue-modes",                    true,  "0.25.0 NEW — steering/follow-up queue modes"],
+  ["/api/plugins",                        true,  "plugins list / install / enable / disable"],
+  ["/api/plugins?cwd=%2Fdata%2Fpi-agent", true,  "plugins list for a folder"],
+  ["/api/plugins/check",                  true,  "0.25.0 plugin update check"],
+  ["/api/sessions/stats",                 true,  "0.25.0 NEW — session stats"],
+  ["/api/sessions/abc/entries/e1/user-image", true, "0.25.0 NEW — user image of an entry"],
+  ["/api/starter-project",                true,  "0.25.0 NEW — starter project"],
+  ["/api/web-plugins?card=x",             true,  "0.25.0 NEW — web cards"],
   ["/_next/static/chunks/main.js",       true,  "asset"],
   ["/favicon.ico",                       true,  "asset"],
   ["/manifest.webmanifest",              true,  "asset"],
@@ -121,7 +138,42 @@ for (const [url, shouldPrefix, note] of ROUTES) {
   if (!ok) console.log(`        expected ${expected}\n        got      ${got}   (${note})`);
 }
 
-console.log("\n=== EventSource() — this is how 0.12.0 streams terminal output ===");
+console.log("\n=== plugin enable / disable (POST body travels unchanged) ===");
+// 0.25.0 enables and disables a package with POST /api/plugins {action, source, scope, cwd}; the HA
+// lifecycle reads the result (extensions: []) from settings.json. The shim must only move the URL.
+for (const action of ["enable", "disable"]) {
+  calls.fetch.length = 0;
+  const init = { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, source: "/opt/woow/pi-omnigent-plugin", scope: "user", cwd: "/data/pi-agent" }) };
+  g.fetch("/api/plugins", init);
+  const ok = calls.fetch[0] === PREFIX + "/api/plugins" && calls.init === init && JSON.parse(calls.init.body).action === action;
+  ok ? pass++ : fail++;
+  console.log(`  ${ok ? "PASS" : "FAIL"}  POST /api/plugins ${action} -> ${calls.fetch[0]}`);
+}
+
+console.log("\n=== frame and image addresses set through setAttribute ===");
+// The HTML preview frame (0.25.0: <iframe src="/api/html-preview/<token>/<page>">) and the Settings tabs'
+// frames. The settings-tabs patch already puts window.__INGRESS_PATH__ in front of its frame address,
+// so the shim must leave that one alone (no double prefix).
+for (const [name, value, expected] of [
+  ["src", "/api/html-preview/tok123/index.html", PREFIX + "/api/html-preview/tok123/index.html"],
+  ["src", "http://homeassistant.local:8123/api/html-preview/tok123/a.html", PREFIX + "/api/html-preview/tok123/a.html"],
+  ["src", PREFIX + "/omnigent?embedded=1", PREFIX + "/omnigent?embedded=1"],
+  ["src", PREFIX + "/paseo/setup?embedded=1", PREFIX + "/paseo/setup?embedded=1"],
+  ["src", PREFIX + "/ai-accounts?embedded=1", PREFIX + "/ai-accounts?embedded=1"],
+  ["src", "/icons/catppuccin/latte/json.svg", PREFIX + "/icons/catppuccin/latte/json.svg"],
+  ["href", "https://app.paseo.sh/", "https://app.paseo.sh/"],
+]) {
+  attributes.length = 0;
+  g.Element.prototype.setAttribute.call({}, name, value);
+  const got = attributes[0]?.[1];
+  const ok = got === expected;
+  ok ? pass++ : fail++;
+  console.log(`  ${ok ? "PASS" : "FAIL"}  ${name}=${value}`);
+  if (!ok) console.log(`        expected ${expected}\n        got      ${got}`);
+}
+
+console.log("\n=== EventSource() — this is how pi-web streams terminal output ===");
 for (const url of ["/api/terminal/abc123/events", "/api/sessions/x/events"]) {
   calls.eventsource.length = 0;
   new g.EventSource(url);
@@ -184,7 +236,7 @@ for (const [name, make] of shapeCases) {
 }
 
 console.log("\n=== service worker neutralisation ===");
-// Regression guard for the v0.14.1 fix. pi-web 0.12.0 retains push code that calls
+// Regression guard for the v0.14.1 fix. pi-web (0.12.0 and 0.25.0) retains push code that calls
 // navigator.serviceWorker.getRegistration(); the v0.14.0 shim only replaced
 // register(), so that call returned Home Assistant's own service worker and
 // pi-web subscribed its VAPID key to it. Every accessor that can hand out a

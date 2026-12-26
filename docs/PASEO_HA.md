@@ -1,8 +1,10 @@
 # Agent Connect in Home Assistant
 
-This change retains the official Pi Web 0.12.0 npm build and its SDK 1.1
-compatibility pins. It does **not** install the plugins' Pi Web 0.10 overlay.
-The native desktop tabs and mobile picker are MCP → Omnigent → Agent Connect.
+Since 0.16.0 the add-on builds Pi Web 0.25.0 (SDK 1.11) from source with the
+three source patches it shares with the PaaS k3s and Podman packages
+(`patches/pi-web-source/build-pins.json`). It does **not** install the plugins'
+Pi Web 0.10 overlay. The native desktop tabs and the phone section list are
+MCP → Omnigent → Agent Connect → AI 帳號.
 
 ## Agent Connect 0.1.29 / Omnigent 0.3.44 (0.15.42)
 
@@ -303,7 +305,7 @@ that actual record; live recovery is a separate release acceptance gate.
 
 ## Validation and release scope
 
-`tests/omnigent-native-browser.mjs` runs the real compiled Pi Web 0.12 through
+`tests/omnigent-native-browser.mjs` runs the real source-built Pi Web 0.25 through
 the repository's actual nginx config. Only listener/socket/log paths are adapted
 for local isolation; a small front proxy simulates Supervisor path stripping.
 No browser JS override is used. It covers desktop/tablet/390px mobile, settings
