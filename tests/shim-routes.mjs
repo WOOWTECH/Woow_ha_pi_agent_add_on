@@ -58,6 +58,35 @@ g.history = { pushState(){}, replaceState(){} };
 const attributes = [];
 g.Element = { prototype: { setAttribute(n, v){ attributes.push([n, v]); } } };
 g.HTMLLinkElement = undefined; g.HTMLScriptElement = undefined; g.HTMLImageElement = undefined;
+// Element classes whose address property pi-web 0.25 assigns directly: the file tree's right-click
+// "Download" does `link = document.createElement("a"); link.href = "/api/files/...?type=download";
+// link.click()` (FileExplorer.tsx, upstream 0ce50c52), which never goes through setAttribute.
+function elementClass(attr) {
+  const C = function () { this._v = undefined; };
+  Object.defineProperty(C.prototype, attr, {
+    get() { return this._v; }, set(v) { this._v = v; }, configurable: true, enumerable: true,
+  });
+  return C;
+}
+g.HTMLAnchorElement = elementClass("href");
+g.HTMLIFrameElement = elementClass("src");
+// window.open: "View full history" opens /api/sessions/<id>/export?inline=1 (AppShell.tsx).
+const opened = [];
+g.open = function (u) { opened.push(u); return null; };
+// window message listeners: the HTML preview's element picker reports the frame's location.pathname,
+// which under Ingress carries the prefix (FileViewer.tsx -> pickedMentionPath).
+const messageListeners = [];
+g.addEventListener = function (t, l) { messageListeners.push([t, l]); };
+g.removeEventListener = function (t, l) {
+  const i = messageListeners.findIndex(([tt, ll]) => tt === t && ll === l);
+  if (i >= 0) messageListeners.splice(i, 1);
+};
+g.MessageEvent = class {
+  constructor(type, init = {}) {
+    this.type = type; this.data = init.data; this.origin = init.origin ?? "";
+    this.lastEventId = init.lastEventId ?? ""; this.source = init.source ?? null; this.ports = init.ports ?? [];
+  }
+};
 // A serviceWorker container that mimics Home Assistant's: HA registers its own
 // worker at scope "/" on the SAME origin the ingress iframe lives on, so every
 // one of these accessors would otherwise hand pi-web *HA's* worker.
@@ -171,6 +200,84 @@ for (const [name, value, expected] of [
   ok ? pass++ : fail++;
   console.log(`  ${ok ? "PASS" : "FAIL"}  ${name}=${value}`);
   if (!ok) console.log(`        expected ${expected}\n        got      ${got}`);
+}
+
+console.log("\n=== addresses assigned as properties (a.href, iframe.src) ===");
+// The 0.25 file tree's "Download" assigns a.href directly; without this the browser downloads from
+// HA Core's own /api/files/... instead of the add-on. Already-prefixed values must not be prefixed again.
+for (const [Cls, attr, value, expected] of [
+  ["HTMLAnchorElement", "href", "/api/files/notes%2Fa.txt?type=download&cwd=%2Fdata", PREFIX + "/api/files/notes%2Fa.txt?type=download&cwd=%2Fdata"],
+  ["HTMLAnchorElement", "href", "http://homeassistant.local:8123/api/files/a.txt?type=download", PREFIX + "/api/files/a.txt?type=download"],
+  ["HTMLAnchorElement", "href", PREFIX + "/api/files/a.txt?type=download", PREFIX + "/api/files/a.txt?type=download"],
+  ["HTMLAnchorElement", "href", "https://github.com/agegr/pi-web", "https://github.com/agegr/pi-web"],
+  ["HTMLAnchorElement", "href", "blob:http://homeassistant.local:8123/1234", "blob:http://homeassistant.local:8123/1234"],
+  ["HTMLIFrameElement", "src", "/api/html-preview/tok123/index.html", PREFIX + "/api/html-preview/tok123/index.html"],
+  ["HTMLIFrameElement", "src", PREFIX + "/omnigent?embedded=1", PREFIX + "/omnigent?embedded=1"],
+]) {
+  const el = new g[Cls]();
+  el[attr] = value;
+  const got = el[attr];
+  const ok = got === expected;
+  ok ? pass++ : fail++;
+  console.log(`  ${ok ? "PASS" : "FAIL"}  ${Cls}.${attr} = ${value}`);
+  if (!ok) console.log(`        expected ${expected}\n        got      ${got}`);
+}
+
+console.log("\n=== window.open (View full history) ===");
+for (const [value, expected] of [
+  ["/api/sessions/s1/export?inline=1", PREFIX + "/api/sessions/s1/export?inline=1"],
+  [PREFIX + "/api/sessions/s1/export?inline=1", PREFIX + "/api/sessions/s1/export?inline=1"],
+  [new URL("http://homeassistant.local:8123/api/sessions/s1/export?inline=1"), PREFIX + "/api/sessions/s1/export?inline=1"],
+  ["https://app.paseo.sh/", "https://app.paseo.sh/"],
+]) {
+  opened.length = 0;
+  g.open(value, "_blank", "noopener");
+  const got = opened[0];
+  const ok = got === expected;
+  ok ? pass++ : fail++;
+  console.log(`  ${ok ? "PASS" : "FAIL"}  open(${value})`);
+  if (!ok) console.log(`        expected ${expected}\n        got      ${got}`);
+}
+
+console.log("\n=== HTML preview element picker (message from the preview frame) ===");
+// The frame reports location.pathname; under Ingress that is PREFIX + /api/html-preview/<token>/...,
+// while pi-web compares it with its unprefixed frame address. The shim strips the prefix from this one
+// message type only; the event's source stays the frame's window (FileViewer checks it).
+{
+  const frame = { name: "preview-frame" };
+  const received = [];
+  const listener = function (e) { received.push(e); };
+  g.addEventListener("message", listener);
+  const wrapped = messageListeners.at(-1)[1];
+  const dispatch = (data) => { received.length = 0; wrapped.call(g, { data, origin: "null", lastEventId: "", source: frame, ports: [] }); return received[0]; };
+  const checks = [
+    ["picked page loses the prefix", () => {
+      const e = dispatch({ type: "pi-web/picked", lines: "3-5", page: PREFIX + "/api/html-preview/tok123/sub/page.html", keep: false });
+      return e.data.page === "/api/html-preview/tok123/sub/page.html" && e.data.lines === "3-5" && e.data.keep === false && e.source === frame;
+    }],
+    ["unprefixed picked page is passed through unchanged", () => {
+      const d = { type: "pi-web/picked", lines: "1", page: "/api/html-preview/tok123/index.html" };
+      return dispatch(d).data === d;
+    }],
+    ["other message types are passed through unchanged", () => {
+      const d = { type: "pi-web/pick-ready", page: PREFIX + "/api/html-preview/tok123/index.html" };
+      return dispatch(d).data === d;
+    }],
+    ["a picked page outside html-preview is not rewritten", () => {
+      const d = { type: "pi-web/picked", lines: "1", page: PREFIX + "/api/files/.env" };
+      return dispatch(d).data === d;
+    }],
+    ["string messages are passed through unchanged", () => dispatch("hello").data === "hello"],
+    ["removeEventListener removes the wrapped listener", () => {
+      g.removeEventListener("message", listener);
+      return !messageListeners.some(([, l]) => l === wrapped);
+    }],
+  ];
+  for (const [name, fn] of checks) {
+    const ok = fn();
+    ok ? pass++ : fail++;
+    console.log(`  ${ok ? "PASS" : "FAIL"}  ${name}`);
+  }
 }
 
 console.log("\n=== EventSource() — this is how pi-web streams terminal output ===");

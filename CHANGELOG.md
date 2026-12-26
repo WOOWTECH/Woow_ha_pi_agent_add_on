@@ -12,6 +12,11 @@
   - 設定畫面：0.25 在設定開著時保留看過的分頁（隱藏），所以 Omnigent 分頁的登入表單改成「關閉設定時」才卸載，切到別的分頁不再清空。手機的設定改成先列出分頁、進入後有「返回」，不再是下拉選單。
   - 預覽密鑰轉不了時，log 訊息改成上游的「Cannot start pi-web safely. .next/server/preview-props.json could not be read.」，不再附 EACCES 等錯誤碼。
   - 0.13～0.25 的上游新功能（Debug 面板、side chat、HTML 預覽、web cards、佇列模式、通知設定、外掛停用／啟用等）都在。Ingress 路徑改寫照舊以 `/api/` 前綴比對，新路由已加進 `tests/shim-routes.mjs`。
+- Ingress 修正（nginx 在 `</head>` 注入的路徑改寫）：
+  - 檔案樹右鍵「下載」：0.25 改成建立 `<a>` 後直接指定 `a.href = "/api/files/…?type=download"` 再點，不經過 `setAttribute`，所以會從 HA 本體下載而失敗。現在 `<a>` 的 `href` 與 `<iframe>` 的 `src` 直接指定時也加上 ingress 前綴（已加過的不重複）。
+  - 「查看完整歷史」用 `window.open("/api/sessions/<id>/export?inline=1")` 開新分頁，以前（0.12 起）會開到 HA 本體；現在 `window.open` 的網址也加前綴。
+  - HTML 預覽的「點選元素」：預覽框回報的頁面路徑帶 ingress 前綴，上游拿它跟沒有前綴的框架網址比對，比不到就不插入提及。現在只針對 `pi-web/picked` 這一種訊息、只在路徑以 `<前綴>/api/html-preview/` 開頭時去掉前綴，其他訊息原樣交給上游；上游原本對頁面路徑的檢查照舊。
+  - `tests/shim-routes.mjs` 加 17 項：直接指定 `a.href`／`iframe.src`（含已加前綴、外部網址、blob 網址不動）、`window.open`、點選元素訊息（去掉前綴、其他訊息與 html-preview 以外的路徑不動、移除監聽）。
 - 退回 0.15.46：SDK 的對話格式仍是第 3 版，舊版讀得到 0.16.0 的對話；0.25 寫進 settings.json 的新鍵舊版會忽略。
 - 測試：`tests/preview-rotation.test.mjs` 改寫成 0.25 的介面；`tests/omnigent-native-browser.mjs` 改成 0.25 的設定畫面（手機的分頁清單、分頁保留到關閉設定）；`tests/versions.test.mjs` 檢查三支補丁的 sha256、套用順序、wrapper 與 Dockerfile／CI 不再引用舊補丁；映像 smoke 檢查 `pi-web version`＝0.25.0、`pi-web update` 被拒；CI 另跑共用的 `container-layout-live`、`chatgpt-device-id-upstream`、`pi-sdk-cjk-paths`。
 
@@ -21,6 +26,7 @@
 - `pi-web update` (new in 0.25) would install an unpatched npm Pi Web: `/usr/local/bin/pi-web` is now a wrapper that refuses `update` and `update --check`; the image sets `PI_WEB_SKIP_VERSION_CHECK=1`.
 - Backups also leave out `**/pi-agent/pi-web-run` (0.25's records of running servers, rewritten at every start). The PaaS restore side compares `backup_exclude` verbatim and reports a mismatch until it knows this entry.
 - Behaviour changes: Pi Web 0.25 keeps visited Settings sections mounted (hidden) while Settings is open, so the Omnigent sign-in form is cleared when Settings closes rather than when another tab is chosen; on a phone, Settings opens at a section list with Back instead of a drop-down. A failed preview rotation logs upstream's "Cannot start pi-web safely. … could not be read." without an error code.
+- Ingress fixes in the injected `</head>` shim: the 0.25 file tree's right-click "Download" assigns `a.href = "/api/files/…?type=download"` and clicks it without `setAttribute`, so it downloaded from HA Core and failed; `<a>` `href` and `<iframe>` `src` property assignments now get the ingress prefix too (never twice). "View full history" (`window.open("/api/sessions/<id>/export?inline=1")`, broken under Ingress since 0.12) now opens through the prefix. The HTML preview's element picker reports the frame's prefixed path, which upstream compared with the unprefixed frame address, so picks were dropped; the shim strips the prefix from `pi-web/picked` messages whose page starts with `<prefix>/api/html-preview/` and passes every other message through untouched. `tests/shim-routes.mjs` has 17 new cases.
 - Rolling back to 0.15.46 keeps conversations readable (SDK session format 3 unchanged); 0.12 ignores the new settings.json keys.
 
 ## 0.15.46

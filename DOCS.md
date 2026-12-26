@@ -199,7 +199,7 @@ Logs from each retry show up in the addon Logs tab under the `video-tools-init` 
 
 - `pi-web update` 在 add-on 內停用（會裝上未修補的 npm 版）；要新版 Pi Web 請更新 add-on。`PI_WEB_SKIP_VERSION_CHECK=1`，不顯示「有新版」提示。
 - 0.25 的執行紀錄 `/data/pi-agent/pi-web-run` 不進 HA 備份。
-- Ingress：nginx 在 `</head>` 注入的路徑改寫照舊以 `/api/`、`/_next/` 等前綴比對，0.25 新增的路由（Debug 面板、`@` 路徑補完、HTML 預覽、HTTP proxy、通知、佇列模式、外掛啟用／停用）都在 `tests/shim-routes.mjs` 裡檢查。
+- Ingress：nginx 在 `</head>` 注入的路徑改寫照舊以 `/api/`、`/_next/` 等前綴比對，0.25 新增的路由（Debug 面板、`@` 路徑補完、HTML 預覽、HTTP proxy、通知、佇列模式、外掛啟用／停用）都在 `tests/shim-routes.mjs` 裡檢查。檔案樹「下載」（直接指定 `a.href`）、「查看完整歷史」（`window.open`）與 HTML 預覽的「點選元素」也經過 ingress 前綴。
 - 退回 0.15.46 時對話紀錄仍讀得到（SDK 對話格式第 3 版未變）。
 
 ## Omnigent
