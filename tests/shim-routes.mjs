@@ -37,6 +37,19 @@ function extractShim() {
   return m[1].replace(/^<script>/, "").replace(/<\/script>$/, "");
 }
 
+// nginx reads each configuration parameter into a 4096-byte buffer (NGX_CONF_BUFFER); a longer quoted
+// parameter stops nginx with "too long parameter, probably missing terminating ' character" and the
+// add-on never serves a page. The whole sub_filter replacement is one parameter. Seen in CI when the
+// 0.16.0 additions first pushed it to 4779 bytes; keep it compact.
+{
+  const conf = readFileSync(NGINX_CONF, "utf8");
+  const param = conf.match(/sub_filter '<\/head>' '([^']*)';/)[1];
+  const bytes = Buffer.byteLength(param, "utf8");
+  const ok = bytes < 4096 && !param.includes("\\");
+  console.log(`=== nginx parameter size ===\n  ${ok ? "PASS" : "FAIL"}  </head> shim is ${bytes} bytes (nginx limit 4095, no backslashes)`);
+  if (!ok) process.exitCode = 1;
+}
+
 const calls = { fetch: [], eventsource: [], xhr: [] };
 const g = globalThis;
 g.location = { origin: "http://homeassistant.local:8123" };
@@ -376,4 +389,4 @@ for (const [name, fn] of swChecks) {
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+process.exit(fail || process.exitCode ? 1 : 0);
