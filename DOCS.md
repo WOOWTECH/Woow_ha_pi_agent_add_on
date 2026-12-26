@@ -220,6 +220,17 @@ Logs from each retry show up in the addon Logs tab under the `video-tools-init` 
 
 本頁經由原有 Supervisor ingress 驗證與 nginx 來源限制，後端只監聽 `/run/pi-agent-settings/omnigent-ha.sock`（0.15.33 起移出資料夾：`/data/pi-agent` 設成 700 也不影響本頁與 Agent Connect 頁）。不新增 LAN 連接埠。映像不包含 server 憑證或模型登入，不自動安裝或更新缺少的引擎。
 
+## Agent Connect 0.1.30 and Omnigent 0.3.45 (0.16.0)
+
+HA `0.16.0` bundles the Agent Connect `0.1.30` and Omnigent `0.3.45` GitHub
+Release archives (SHA-256 `1d2b00f4aa04c59b09e81d797a78e2679c0a7ce0d8931b498834d8582d7816f8` and
+`89b69e8fe989d240cd2522bd3462f245e7d7da37a1dd2523885120ceeee25ccc`). Agent Connect 0.1.30 declares the Pi SDK
+as a peer dependency, so Pi Web 0.25 no longer shows a warning about
+`/opt/woow/pi-paseo-plugin/package.json` in every new chat (it covered the
+first reply). Nothing else changes for users: the Paseo daemon, runtime,
+pairing data and Better Paseo stay the same, and Omnigent 0.3.45 is 0.3.44's
+code. See the [pair note](docs/AGENT_CONNECT_0.1.30_PAIR.md).
+
 ## Agent Connect 0.1.29 and Omnigent 0.3.44 (0.15.42)
 
 HA `0.15.42` bundles the Agent Connect `0.1.29` and Omnigent `0.3.44` GitHub
@@ -257,7 +268,7 @@ The built-in Better Paseo 1.7.0 adds Tasks to the official Paseo 0.17.4 daemon. 
 
 ## Agent Connect（Paseo）
 
-映像已包含 Agent Connect 0.1.29、Better Paseo 1.7.0 與預先安裝的 Paseo 0.18.1（runtime `0.18.1-r1-650ff47586d4`）。**Settings → Agent Connect**（緊接 Omnigent）可在 Woowtech Smart、Apporo Smart 與 Paseo 之間擇一，沿用本機 Claude Code、Codex 與 Pi 的登入，透過加密 relay 連線；不建立設定對話，只有按下配對按鈕才開始配對。
+映像已包含 Agent Connect 0.1.30、Better Paseo 1.7.0 與預先安裝的 Paseo 0.18.1（runtime `0.18.1-r1-650ff47586d4`）。**Settings → Agent Connect**（緊接 Omnigent）可在 Woowtech Smart、Apporo Smart 與 Paseo 之間擇一，沿用本機 Claude Code、Codex 與 Pi 的登入，透過加密 relay 連線；不建立設定對話，只有按下配對按鈕才開始配對。
 
 1. **Paseo 選項現在開啟官方網站 https://app.paseo.sh/**（新分頁），與兩個 Smart 選項各自開啟自己的官方網站相同。Add-on 不再內建或提供 Paseo 網頁（`/paseo-web`）。
 2. 按 **產生連線連結** 後，只接受 `https://app.paseo.sh/#offer=<base64url>` 這個固定格式（Smart 選項則是各自官方網站的同格式連結）；其他網址、連接埠、路徑或查詢字串一律拒絕。
