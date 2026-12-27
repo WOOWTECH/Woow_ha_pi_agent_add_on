@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """identity_modes.py: after a Home Assistant restore (files 0644, directories 0755) the Agent Connect and Paseo
-identity entries get 0600/0700 back before Agent Connect starts; nothing else changes.
+identity entries and Pi's secret files (settings.json, models.json, auth.json, ...) get 0600/0700 back before any
+service starts; nothing else changes.
 
 Run: python3 -I -B tests/identity-modes.test.py (no root needed: the fixture's owner is the current user).
 """
@@ -40,11 +41,26 @@ RESTORED = {
     'pi-paseo/daemon/cli-client-id': b'synthetic-client\n',
     'pi-paseo/daemon/config.json': b'{"features":{"dictation":{"enabled":true}}}\n',
 }
+# Pi's secret-bearing files as the same restore leaves them (synthetic values, never a real key).
+SECRETS = {
+    'settings.json': b'{"defaultProvider":"fixture","packages":[]}\n',
+    'models.json': b'{"providers":{"fixture":{"apiKey":"sk-fixture-not-a-key","headers":{"x-api-key":"fixture"}}}}\n',
+    'auth.json': b'{"fixture":{"type":"api_key","key":"fixture-not-a-key"}}\n',
+    'mcp.json': b'{"mcpServers":{"fixture":{"url":"http://127.0.0.1:9/","headers":{"Authorization":"Bearer fixture"}}}}\n',
+    'home/.claude/.credentials.json': b'{"claudeAiOauth":{"accessToken":"fixture"}}\n',
+    'home/.claude.json': b'{"oauthAccount":{"emailAddress":"fixture"}}\n',
+    'home/.codex/auth.json': b'{"OPENAI_API_KEY":"fixture-not-a-key"}\n',
+    'home/.codex/config.toml': b'[mcp_servers.fixture]\nurl = "http://127.0.0.1:9/"\n',
+    'rclone/rclone.conf': b'[fixture]\ntype = local\n',
+}
+SECRET_DIRS = ('ai-accounts', 'home/.claude', 'home/.codex', 'rclone')
+RESTORED = {**RESTORED, **SECRETS}
 UNLISTED = {
     'pi-paseo/daemon/daemon.log': b'log line\n',
     'pi-paseo/daemon/schedules/s1.json': b'{}\n',
     'home/notes.txt': b'user file\n',
-    'auth.json': b'{}\n',
+    'home/.pi/settings.json': b'{}\n',
+    'sessions/s1.jsonl': b'{}\n',
 }
 
 
@@ -60,8 +76,11 @@ class IdentityModes(unittest.TestCase):
             file.write_bytes(payload)
             file.chmod(0o644)
             os.utime(file, ns=(1234567890000000000, 1234567890000000000))
+        (self.data / 'ai-accounts/claude').mkdir(parents=True)
         for directory in (self.data, self.data / 'pi-paseo', self.data / 'pi-paseo/daemon',
-                          self.data / 'pi-paseo/daemon/schedules', self.data / 'home'):
+                          self.data / 'pi-paseo/daemon/schedules', self.data / 'home', self.data / 'home/.pi',
+                          self.data / 'sessions', self.data / 'ai-accounts/claude',
+                          *(self.data / name for name in SECRET_DIRS)):
             directory.chmod(0o755)
 
     def mode(self, name):
@@ -83,6 +102,11 @@ class IdentityModes(unittest.TestCase):
             self.assertEqual(outcome[name], 'changed', name)
         self.assertEqual(self.mode('pi-paseo'), 0o700)
         self.assertEqual(self.mode('pi-paseo/daemon'), 0o700)
+        for name in SECRET_DIRS:
+            self.assertEqual(self.mode(name), 0o700, name)
+            self.assertEqual(outcome[name], 'changed', name)
+        for name in ('home', 'home/.pi', 'sessions', 'ai-accounts/claude'):
+            self.assertEqual(self.mode(name), 0o755, f'{name} is not listed and keeps its mode')
         for name in UNLISTED:
             self.assertEqual(self.mode(name), 0o644, f'{name} is not an identity file and keeps its mode')
         self.assertEqual(self.mode('pi-paseo/daemon/schedules'), 0o755)
@@ -149,6 +173,35 @@ class IdentityModes(unittest.TestCase):
         self.assertEqual(outcome['pi-paseo/daemon/server-id'], 'unsafe_parent')
         self.assertEqual(stat.S_IMODE(real.stat().st_mode), 0o755)
         self.assertEqual(stat.S_IMODE((real / 'server-id').stat().st_mode), 0o644)
+
+    def test_restore_of_settings_and_models_only(self):
+        """The reported case: a restore of a plain install leaves settings.json and models.json 0644."""
+        fresh = Path(self.temp.name) / 'plain' / 'pi-agent'
+        fresh.mkdir(parents=True)
+        for name in ('settings.json', 'models.json'):
+            (fresh / name).write_bytes(SECRETS[name])
+            (fresh / name).chmod(0o644)
+        outcome = load().repair(fresh, uid=self.uid)
+        self.assertEqual({name: outcome[name] for name in ('settings.json', 'models.json')},
+                         {'settings.json': 'changed', 'models.json': 'changed'})
+        for name in ('settings.json', 'models.json'):
+            self.assertEqual(stat.S_IMODE((fresh / name).stat().st_mode), 0o600, name)
+            self.assertEqual((fresh / name).read_bytes(), SECRETS[name])
+        self.assertEqual(sorted(p.name for p in fresh.iterdir()), ['models.json', 'settings.json'], 'nothing created')
+        second = load().repair(fresh, uid=self.uid)
+        self.assertEqual(second['settings.json'], 'kept')
+        self.assertEqual(second['models.json'], 'kept')
+
+    def test_every_secret_entry_is_listed_once(self):
+        module = load()
+        files = module.FILES + module.SECRET_FILES
+        directories = module.DIRECTORIES + module.SECRET_DIRECTORIES
+        self.assertEqual(len(files), len(set(files)))
+        self.assertEqual(len(directories), len(set(directories)))
+        self.assertLessEqual(set(SECRETS), set(module.SECRET_FILES))
+        self.assertEqual(set(SECRET_DIRS), set(module.SECRET_DIRECTORIES))
+        for name in files + directories:
+            self.assertFalse(Path(name).is_absolute() or '..' in Path(name).parts, name)
 
     def test_init_runs_it_after_ownership_and_never_aborts_the_start(self):
         text = INIT.read_text()
