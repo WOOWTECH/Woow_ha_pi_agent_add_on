@@ -54,5 +54,5 @@ try {
   assert.equal(sdk.version, '0.25.0');
   const settings = path.join(agentDir, 'settings.json'); fs.writeFileSync(settings, '{"packages":[]}');
   assert.equal(lifecycle.seed().seeded, false); assert.equal(await lifecycle.loadPlugin(), null);
-  console.log(`PASS offline HA image: Agent Connect ${pins.version}, Paseo CLI ${pins.paseoVersion} (${pins.runtimeRevision}), both native writers, no bundled web client, Pi Web 0.25 SDK, settings-only registration/removal.`, JSON.stringify(native));
+  console.log(`PASS offline HA image: Agent Connect ${pins.version}, Paseo CLI ${pins.paseoVersion} (${pins.runtimeRevision}), both native writers, no bundled web client, Pi Web 0.26 SDK, settings-only registration/removal.`, JSON.stringify(native));
 } finally { fs.rmSync(agentDir, { recursive: true, force: true }); }

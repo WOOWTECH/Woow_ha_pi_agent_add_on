@@ -48,8 +48,9 @@ test "$status" -eq 0 || overall=1
 import json, sys
 first, second = (json.load(open(p))['prerequisites']['previewHashes'] for p in sys.argv[1:])
 assert first.keys() == second.keys() and len(first) == 3
-assert all(first[k] != second[k] for k in first), 'preview keys must rotate again after restart'
-print('All three private preview keys changed on restart')
+# Pi Web 0.26.1 rotates nothing (the launcher drops the header instead): the build-time files stay as built.
+assert first == second, 'the build-time preview files changed across a restart; something rewrites them again'
+print('Preview files unchanged on restart; the published id stays refused (header dropped)')
 PY
 # log_level warn is on the settings page; the base log-level oneshot used to stop the container on it
 # ("FATAL: Unknown log_level: warn"). Boot once more with warn: still running, pi-web gets LOG_LEVEL=warn.

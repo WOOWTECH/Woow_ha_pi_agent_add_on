@@ -1,30 +1,26 @@
 {
   "package": "@agegr/pi-web",
-  "version": "0.25.0",
+  "version": "0.26.1",
   "repository": "https://github.com/agegr/pi-web.git",
-  "sourceRef": "v0.25.0",
-  "sourceCommit": "167d493f94a52682f70fe63bbc918cd8792886b7",
+  "sourceRef": "v0.26.1",
+  "sourceCommit": "5e5d582f24409adcbe4f81cdb22e485f3bc66696",
   "nextVersion": "16.5.1",
   "eslintConfigNextVersion": "16.5.1",
-  "piSdkVersion": "1.11.0",
-  "buildId": "woow-pi-web-0.25.0-c1",
-  "patch": "patches/pi-web-source/pi-web-0.25.0-deps.patch",
-  "patchSha256": "f197bc0c64137f8a043c2b4e14ef35a961c11211a1a0bfeea9fc5804148307e1",
+  "piSdkVersion": "1.12.0",
+  "buildId": "woow-pi-web-0.26.1-c1",
+  "patch": "patches/pi-web-source/pi-web-0.26.1-deps.patch",
+  "patchSha256": "e2cd7a1108bacb6c9107d5eb0d8459a2c08b39c8e3fa1bfdf7ce283894efc74f",
   "sourcePatches": [
     {
-      "patch": "patches/pi-web-source/pi-web-0.25.0-deps.patch",
-      "sha256": "f197bc0c64137f8a043c2b4e14ef35a961c11211a1a0bfeea9fc5804148307e1"
+      "patch": "patches/pi-web-source/pi-web-0.26.1-deps.patch",
+      "sha256": "e2cd7a1108bacb6c9107d5eb0d8459a2c08b39c8e3fa1bfdf7ce283894efc74f"
     },
     {
-      "patch": "patches/pi-web-source/pi-web-0.25.0-preview-symlink-rotation.patch",
-      "sha256": "37f6f2ccaf19bb3692d6a3e24143c739c09c1fec476654431c3e9df4374dcf2d"
-    },
-    {
-      "patch": "patches/pi-web-source/pi-web-0.25.0-settings-tabs.patch",
-      "sha256": "2ecb6a5eb26363f9f68e1164a914a32b3391d518e29c018afce59a34f9454d88"
+      "patch": "patches/pi-web-source/pi-web-0.26.1-settings-tabs.patch",
+      "sha256": "444bbd5213f07506897d1232f3db36828bcd6707ca1faa8ba6b4c6e72df227c2"
     }
   ],
-  "patchedPackageJsonSha256": "e6bfc08583d9cb01db2fb4a86098b408c017db144f5b786e7bd2ef165302827a",
-  "patchedPackageLockSha256": "245e58871e3d34d112a19b927d060d37d2ec251cab5536916fbbc44505a53dca",
+  "patchedPackageJsonSha256": "f638d95e627219eeadd4228c7cf27109ae87ebf62a17c13d296ea4112e8a491d",
+  "patchedPackageLockSha256": "1a528f6dcd4f741275943514cae164d3f4e7c9f349767ea018c8b789532a7014",
   "auditLevel": "high"
 }

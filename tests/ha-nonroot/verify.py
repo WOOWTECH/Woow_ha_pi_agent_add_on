@@ -21,9 +21,10 @@ SETTINGS_SOCKETS = Path('/run/pi-agent-settings')  # rootfs/usr/local/lib/pi-lau
 
 def preview_id_statuses(build_time_id, live_id, port=30141, wait=30):
     """HTTP status of the running pi-web for a request without a preview id, with the published
-    build-time id, and with the id of this launch. The Host header is untrusted on purpose: the
-    proxy answers 403 for it unless Next skips the proxy, and Next does that only for the id it
-    holds in server/preview-props.json. Statuses only: no id reaches a log or an artifact."""
+    build-time id, and with another id (`live`). The Host header is untrusted on purpose: the
+    proxy answers 403 for it unless Next skips the proxy, which Next 16.5 does for the id in
+    server/preview-props.json unless the launcher dropped the header (Pi Web 0.26.1,
+    bin/next-server.js). Statuses only: no id reaches a log or an artifact."""
     def status(preview_id):
         headers = {'Host': 'untrusted.invalid'}
         if preview_id is not None:
@@ -138,40 +139,30 @@ def prerequisites():
     assert Path('/etc/timezone').read_text().strip() == zone
     assert Path('/etc/localtime').samefile(Path('/usr/share/zoneinfo') / zone)
     print(f'Pi Web timezone verified: {zone}', file=sys.stderr)
-    # Check the manifest that the running Next server loaded at startup, without
-    # putting preview credentials in logs or artifacts.
-    link = Path('/opt/piweb-source/package/.next/prerender-manifest.json')
-    target = Path('/var/cache/pi-agent-preview/prerender-manifest.json')
-    assert link.is_symlink() and link.resolve() == target
-    directory = target.parent.stat()
-    info = target.stat()
-    assert (directory.st_uid, directory.st_gid, directory.st_mode & 0o777) == (1000, 1000, 0o700)
-    assert (info.st_uid, info.st_gid, info.st_mode & 0o777) == (1000, 1000, 0o600)
-    actual = json.loads(target.read_text())['preview']
-    original = json.loads(Path('/opt/piweb-source/prerender-manifest.template.json').read_text())['preview']
+    # Pi Web 0.26.1 (#2381) no longer rotates the preview secrets: bin/next-server.js drops the
+    # x-prerender-revalidate header from every request instead. Both files stay where the build put
+    # them, root-owned and read-only for the service, and the published (build-time) id, which every
+    # image carries, must not skip the proxy. Hashes and statuses only: no id reaches a log or an artifact.
+    assert not Path('/var/cache/pi-agent-preview').exists(), '0.25.0 private preview directory is back'
     preview_hashes = {}
+    files = {}
+    for name in ('prerender-manifest.json', 'server/preview-props.json'):
+        path = Path('/opt/piweb-source/package/.next') / name
+        assert path.is_file() and not path.is_symlink(), f'{name} must be the build-time file, not a link'
+        info = path.stat()
+        assert info.st_uid == 0 and not info.st_mode & 0o022, f'{name} must stay root-owned and not writable by others'
+        files[name] = json.loads(path.read_text())
+    actual = files['prerender-manifest.json']['preview']
+    props = files['server/preview-props.json']
     for key, length in (('previewModeId', 32), ('previewModeSigningKey', 64), ('previewModeEncryptionKey', 64)):
-        value = actual[key]
+        value = props[key]
         assert len(value) == length and all(c in '0123456789abcdef' for c in value)
-        assert value != original[key], f'{key} was not rotated at startup'
+        assert value == actual[key], f'{key} differs between the manifest and server/preview-props.json'
         preview_hashes[key] = hashlib.sha256(value.encode()).hexdigest()
-    # Next 16.4 decides with server/preview-props.json, not with the manifest: it must be linked into
-    # the same private directory, carry the very same rotated secrets, and the running server must
-    # honour only the rotated id, never the build-time id that every published image contains.
-    props_link = Path('/opt/piweb-source/package/.next/server/preview-props.json')
-    props_target = Path('/var/cache/pi-agent-preview/preview-props.json')
-    assert props_link.is_symlink() and props_link.resolve() == props_target
-    props_info = props_target.stat()
-    assert (props_info.st_uid, props_info.st_gid, props_info.st_mode & 0o777) == (1000, 1000, 0o600)
-    props = json.loads(props_target.read_text())
-    props_original = json.loads(Path('/opt/piweb-source/preview-props.template.json').read_text())
-    for key in preview_hashes:
-        assert props[key] == actual[key], f'{key} differs between the manifest and server/preview-props.json'
-        assert props[key] != props_original[key], f'{key} in server/preview-props.json was not rotated at startup'
-    preview_http = preview_id_statuses(props_original['previewModeId'], props['previewModeId'])
+    preview_http = preview_id_statuses(props['previewModeId'], hashlib.sha256(os.urandom(16)).hexdigest()[:32])
     assert preview_http['plain'] == 403, f'untrusted-Host control must be refused by the proxy: {preview_http}'
     assert preview_http['buildTime'] == 403, f'the published preview id still skips the proxy: {preview_http}'
-    assert preview_http['live'] == 200, f'the rotated preview id must be the one Next honours: {preview_http}'
+    assert preview_http['live'] == 403, f'an arbitrary preview id must not skip the proxy either: {preview_http}'
     pid = services['/usr/local/lib/pi-paseo-ha/launch.mjs']
     reader = subprocess.run(LAUNCHER + ['/usr/bin/python3', '-I', '-c',
         "import json,pathlib,sys; print(json.dumps(dict(s.split('=',1) for s in pathlib.Path('/proc/'+sys.argv[1]+'/environ').read_bytes().decode().split('\\0') if '=' in s)))", str(pid)],
@@ -195,7 +186,7 @@ def prerequisites():
     assert root.returncode != 0 and 'root' in root.stderr.lower() and 'permissions' in root.stderr.lower(), 'official root guard must remain intact'
     return dict(manifest=manifest, env=env, clean=clean, args=args,
                 proof=dict(serviceUids={name: 1000 for name in services}, launcher=identity, previewHashes=preview_hashes,
-                           previewProps=dict(linkedPrivate=True, sameSecretsAsManifest=True, httpStatuses=preview_http),
+                           previewProps=dict(buildTimeFiles=True, headerDropped=True, sameSecretsAsManifest=True, httpStatuses=preview_http),
                            rootGuardRetained=True, supervisorFixture=True, loggedIn=False))
 
 
@@ -528,8 +519,115 @@ def cli_initialize(context):
             proc.communicate()
 
 
+INGRESS_TOKEN = 'ciIngressToken0123456789abcdef'  # matches nginx.conf's ^/api/hassio_ingress/[A-Za-z0-9_-]{16,128}$
+HA_ORIGIN = 'https://homeassistant.local:8123'
+
+
+def supervisor_like_proxy(upstream_port=30142):
+    """A path proxy in front of the installed nginx, shaped like HA Core + Supervisor Ingress: it takes
+    /api/hassio_ingress/<token>/<rest>, forwards every browser header (Host, Origin, Sec-Fetch-*,
+    cookies) as Supervisor does, and adds X-Ingress-Path, X-Hass-Source and X-Forwarded-*."""
+    import http.server
+    import threading
+    prefix = f'/api/hassio_ingress/{INGRESS_TOKEN}'
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+
+        def log_message(self, *_):
+            pass
+
+        def relay(self):
+            if not (self.path == prefix or self.path.startswith(prefix + '/')):
+                self.send_response(404); self.send_header('Content-Length', '0'); self.end_headers(); return
+            rest = self.path[len(prefix):] or '/'
+            length = int(self.headers.get('Content-Length') or 0)
+            body = self.rfile.read(length) if length else None
+            skip = {'content-length', 'transfer-encoding', 'content-encoding', 'connection', 'x-forwarded-for',
+                    'x-forwarded-host', 'x-forwarded-proto', 'x-ingress-path', 'x-hass-source'}
+            headers = {k: v for k, v in self.headers.items() if k.lower() not in skip}
+            headers.update({'X-Ingress-Path': prefix, 'X-Hass-Source': 'core.ingress',
+                            'X-Forwarded-For': '192.0.2.10', 'X-Forwarded-Host': 'homeassistant.local:8123',
+                            'X-Forwarded-Proto': 'https'})
+            upstream = http.client.HTTPConnection('127.0.0.1', upstream_port, timeout=15)
+            try:
+                upstream.request(self.command, rest, body=body, headers=headers)
+                reply = upstream.getresponse()
+                data = reply.read()
+            finally:
+                upstream.close()
+            self.send_response(reply.status)
+            for key, value in reply.getheaders():
+                if key.lower() not in ('transfer-encoding', 'content-length', 'connection'):
+                    self.send_header(key, value)
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        do_GET = do_POST = relay
+
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, prefix
+
+
+def ingress_same_origin(_):
+    """Pi Web 0.26.1 (#2328) refuses an /api request whose Sec-Fetch-Site is anything but same-origin
+    or none. Behind HA Ingress the browser loads the add-on page in a frame of the Home Assistant page,
+    so the page and all its requests are same-origin with HA. Through a Supervisor-like path proxy and
+    the installed nginx.conf, the page, the API and the settings pages must not get 403; the same-site
+    and cross-site controls must, so the check is shown to be live on this path. Statuses only."""
+    server, prefix = supervisor_like_proxy()
+    port = server.server_address[1]
+    browser = {'Host': 'homeassistant.local:8123', 'Cookie': 'ingress_session=ci-fixture',
+               'User-Agent': 'Mozilla/5.0 (ha-ingress-ci)'}
+    frame = dict(browser, **{'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'iframe',
+                             'Referer': HA_ORIGIN + '/hassio/ingress/woow_ha_pi_agent'})
+    fetch = dict(browser, **{'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty',
+                             'Referer': HA_ORIGIN + prefix + '/'})
+
+    def call(method, path, headers, body=None):
+        connection = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+        try:
+            connection.request(method, prefix + path, body=body, headers=headers)
+            reply = connection.getresponse()
+            return reply.status, reply.read()
+        finally:
+            connection.close()
+
+    results, errors = {}, []
+    try:
+        for name, (method, path, headers, body, want) in {
+            'page in the HA frame': ('GET', '/', frame, None, 200),
+            'page opened directly (Sec-Fetch-Site none)': ('GET', '/', dict(frame, **{'Sec-Fetch-Site': 'none', 'Sec-Fetch-Dest': 'document'}), None, 200),
+            'GET /api/home': ('GET', '/api/home', fetch, None, 200),
+            'GET /api/home with Origin': ('GET', '/api/home', dict(fetch, Origin=HA_ORIGIN), None, 200),
+            'POST /api/sessions/ui-state (JSON, Origin)': ('POST', '/api/sessions/ui-state',
+                dict(fetch, Origin=HA_ORIGIN, **{'Content-Type': 'application/json'}), b'[]', 400),
+            'Settings › Omnigent page': ('GET', '/omnigent/', frame, None, 200),
+            'Settings › Agent Connect page': ('GET', '/paseo/', frame, None, 200),
+            'Settings › AI 帳號 page': ('GET', '/ai-accounts/', frame, None, 200),
+            'control: same-site /api/home': ('GET', '/api/home', dict(fetch, **{'Sec-Fetch-Site': 'same-site'}), None, 403),
+            'control: cross-site POST': ('POST', '/api/sessions/ui-state',
+                dict(fetch, Origin='https://evil.example', **{'Sec-Fetch-Site': 'cross-site', 'Content-Type': 'application/json'}), b'[]', 403),
+        }.items():
+            status, data = call(method, path, headers, body)
+            results[name] = status
+            if status != want:
+                errors.append(f'{name}: {status}, expected {want}')
+            if name == 'page in the HA frame' and status == 200:
+                html = data.decode('utf-8', 'replace')
+                if f'{prefix}/_next/' not in html or '__INGRESS_PATH__' not in html:
+                    errors.append('the page through Ingress lacks the rewritten /_next/ prefix or __INGRESS_PATH__')
+    finally:
+        server.shutdown()
+        server.server_close()
+    return dict(success=not errors, statuses=results, errors=errors)
+
+
 def main():
     seams = dict(preservation=preservation, bridges=bridges)
+    seams['ingress-same-origin'] = ingress_same_origin
     seams['speech-archive'] = speech_archive
     seams['agent-connect-pair'] = agent_connect_pair
     for name in ('caches', 'next-cache', 'pty', 'native-runtime', 'omnigent-python', 'shared-enabled'):

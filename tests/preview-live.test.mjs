@@ -1,10 +1,15 @@
-// Live proof, against a real Next server, of which preview id the add-on's launcher leaves valid.
+// Live proof, against a real Next server, that the published preview id cannot skip proxy.ts.
 //
-// tests/preview-rotation.test.mjs shows the rotation rewrites files. This test asks the question
-// that matters: with the image's layout, does the build-time preview id (public: it is in every
-// published image) still skip proxy.ts (the password gate and the Host/Origin/Fetch-Metadata
-// checks) through the x-prerender-revalidate header, and does the id of the current launch
-// still do so? Next 16.4 decides with server/preview-props.json, not with the manifest.
+// Next skips proxy.ts (the password gate and the Host/Origin/Fetch-Metadata checks) for a request whose
+// x-prerender-revalidate header carries the preview mode id of the build. That id is in every published
+// image. Pi Web 0.26.1 (upstream #2381) no longer rotates it at start: bin/pi-web.js starts Next through
+// bin/next-server.js, which drops the header from every request. This test asks the running server:
+//   A. through the add-on's launch path (bin/pi-web.js), on the image's layout (read-only .next, the
+//      build-time preview files where the build put them), the published id and a random id both meet
+//      the password gate (401), across two launches, and the files are not rewritten;
+//   B. positive control: the same copy with Next started directly (no launcher, nothing drops the header)
+//      opens the gate for that same id (200), so the 401s above are the launcher's doing and not a test
+//      that cannot see a bypass.
 //
 // PI_WEB_ROOT is the built, patched checkout (CI: /opt/piweb-source/package, after
 // `npm prune --omit=dev`, as the image ships it). Nothing in it is modified: the test works on
@@ -41,9 +46,10 @@ const status = (port, headers = {}) => new Promise((resolve, reject) => {
 });
 
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const sha = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
-// The image's layout: .next is read-only; the two files that carry the preview secrets are
-// links into a private runtime directory (see the Dockerfile) and so is the Next cache.
+// The image's layout: .next is read-only and keeps the build-time preview files; only the Next cache is a
+// link into a private runtime directory (see the Dockerfile).
 function imageLayout() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-live-'));
   const pkg = path.join(root, 'pkg'), priv = path.join(root, 'private'), home = path.join(root, 'home');
@@ -55,31 +61,28 @@ function imageLayout() {
   fs.symlinkSync(path.join(source, 'node_modules'), path.join(pkg, 'node_modules'));
   const cache = path.join(source, '.next/cache');
   fs.cpSync(path.join(source, '.next'), next, { recursive: true, filter: from => from !== cache });
-
-  const published = {
-    manifest: readJson(path.join(next, 'prerender-manifest.json')).preview,
-    props: readJson(path.join(server, 'preview-props.json')),
-  };
-  for (const link of [path.join(next, 'prerender-manifest.json'), path.join(server, 'preview-props.json')]) {
-    const target = path.join(priv, path.basename(link));
-    fs.copyFileSync(link, target); fs.chmodSync(target, 0o600);
-    fs.rmSync(link); fs.symlinkSync(target, link);
-  }
+  const files = [path.join(next, 'prerender-manifest.json'), path.join(server, 'preview-props.json')];
+  for (const file of files) assert.equal(fs.lstatSync(file).isFile(), true, `${path.relative(pkg, file)} is a regular file`);
+  const published = { manifest: readJson(files[0]).preview, props: readJson(files[1]) };
+  const fingerprint = () => files.map(sha).join(',');
   fs.mkdirSync(path.join(priv, 'next-cache'), { mode: 0o700 });
   fs.symlinkSync(path.join(priv, 'next-cache'), path.join(next, 'cache'));
+  for (const file of files) fs.chmodSync(file, 0o444);
   fs.chmodSync(server, 0o555); fs.chmodSync(next, 0o555);
   const dispose = () => {
     for (const dir of [next, server, priv]) { try { fs.chmodSync(dir, 0o700); } catch { /* already gone */ } }
     fs.rmSync(root, { recursive: true, force: true });
   };
-  return { root, pkg, priv, home, published, dispose };
+  return { root, pkg, priv, home, published, fingerprint, dispose };
 }
 
-// One launch of the real launcher. Returns the live ids and a stop function that ends the whole group.
-async function launch(layout, port) {
-  const password = crypto.randomBytes(12).toString('hex');
-  const child = spawn(process.execPath, [path.join(layout.pkg, 'bin/pi-web.js'), '--port', String(port), '--hostname', '127.0.0.1', '--no-open'], {
-    cwd: layout.home, detached: true, stdio: ['ignore', 'ignore', 'pipe'],
+// One server start. `direct` starts Next itself (no launcher, so nothing drops the header).
+async function launch(layout, port, password, { direct = false } = {}) {
+  const args = direct
+    ? [path.join(layout.pkg, 'node_modules/next/dist/bin/next'), 'start', '-p', String(port), '-H', '127.0.0.1']
+    : [path.join(layout.pkg, 'bin/pi-web.js'), '--port', String(port), '--hostname', '127.0.0.1', '--no-open'];
+  const child = spawn(process.execPath, args, {
+    cwd: direct ? layout.pkg : layout.home, detached: true, stdio: ['ignore', 'ignore', 'pipe'],
     env: {
       ...process.env, HOME: layout.home, PI_CODING_AGENT_DIR: path.join(layout.home, 'agent'),
       PI_WEB_PASSWORD: password, PI_WEB_SKIP_VERSION_CHECK: '1', NEXT_TELEMETRY_DISABLED: '1',
@@ -98,52 +101,44 @@ async function launch(layout, port) {
   try {
     let ready = false;
     for (let attempt = 0; attempt < 120 && !ready; attempt++) {
-      assert.equal(child.exitCode, null, `pi-web exited early: ${stderr.slice(-400)}`);
+      assert.equal(child.exitCode, null, `${direct ? 'next start' : 'pi-web'} exited early: ${stderr.slice(-400)}`);
       try { ready = (await status(port)) === 401; } catch { /* not listening yet */ }
       if (!ready) await delay(500);
     }
-    assert.ok(ready, 'pi-web did not start answering within 60 s');
+    assert.ok(ready, `${direct ? 'next start' : 'pi-web'} did not start answering within 60 s`);
   } catch (error) { await stop(); throw error; }
-  return {
-    stop,
-    manifest: readJson(path.join(layout.priv, 'prerender-manifest.json')).preview,
-    props: readJson(path.join(layout.priv, 'preview-props.json')),
-  };
+  return { stop };
 }
 
-test('only the id of the current launch skips the password gate on a real Next server', { timeout: 240000 }, async () => {
+test('the launcher drops x-prerender-revalidate: no preview id skips the password gate, and Next alone would honour it', { timeout: 300000 }, async () => {
+  assert.ok(fs.existsSync(path.join(source, 'bin/next-server.js')), 'Pi Web >= 0.26.1 ships bin/next-server.js');
+  assert.ok(!fs.existsSync(path.join(source, 'bin/rotate-preview-secrets.js')), 'the 0.25 rotation is gone upstream');
   const layout = imageLayout();
-  const published = new Set([layout.published.manifest.previewModeId, layout.published.props.previewModeId]);
-  const previousLive = [];
+  const password = crypto.randomBytes(12).toString('hex');
+  const { published } = layout;
+  for (const key of secretKeys) assert.equal(published.props[key], published.manifest[key], `${key}: one set of secrets in both files`);
+  const publishedId = published.props.previewModeId;
+  const before = layout.fingerprint();
   try {
+    // A. The add-on's launch path, twice.
     for (const round of [1, 2]) {
       const port = await freePort();
-      const run = await launch(layout, port);
+      const run = await launch(layout, port, password);
       try {
-        // Next 16.4 decides with server/preview-props.json; the manifest id is checked below to be the same.
-        const live = run.props.previewModeId;
         assert.equal(await status(port), 401, 'sanity: the password gate answers without the header');
-        // What an attacker holds: the build-time id that every published image contains. The gate must stay.
-        for (const stale of published) {
-          assert.equal(await status(port, { 'x-prerender-revalidate': stale }), 401,
-            `the published build-time preview id still skips the password gate (launch ${round})`);
-        }
-        // Ids of earlier launches and arbitrary ids are no better.
-        for (const old of previousLive) {
-          assert.equal(await status(port, { 'x-prerender-revalidate': old }), 401, `an earlier launch's preview id is still honoured (launch ${round})`);
-        }
+        assert.equal(await status(port, { 'x-prerender-revalidate': publishedId }), 401,
+          `the published build-time preview id still skips the password gate (launch ${round})`);
         assert.equal(await status(port, { 'x-prerender-revalidate': crypto.randomBytes(16).toString('hex') }), 401);
-        // Positive control: the id of this launch is the one Next honours, so the checks above are not vacuous.
-        assert.equal(await status(port, { 'x-prerender-revalidate': live }), 200,
-          `the rotated id of launch ${round} must be the one Next honours`);
-        // Both files carry one set of fresh secrets, none of them the published ones.
-        for (const key of secretKeys) {
-          assert.ok(run.props[key] === run.manifest[key], `${key} differs between the manifest and server/preview-props.json (launch ${round})`);
-          assert.ok(run.props[key] !== layout.published.props[key] && run.props[key] !== layout.published.manifest[key],
-            `${key} is still the published build-time value (launch ${round})`);
-        }
-        previousLive.push(live);
+        assert.equal(layout.fingerprint(), before, `the preview files were rewritten (launch ${round}); 0.26.1 rotates nothing`);
       } finally { await run.stop(); }
     }
+    // B. Positive control: Next without the launcher honours that same id.
+    const port = await freePort();
+    const direct = await launch(layout, port, password, { direct: true });
+    try {
+      assert.equal(await status(port), 401, 'sanity: the direct Next has the same password gate');
+      assert.equal(await status(port, { 'x-prerender-revalidate': publishedId }), 200,
+        'without bin/next-server.js the id the files hold must open the gate; otherwise part A proves nothing');
+    } finally { await direct.stop(); }
   } finally { layout.dispose(); }
 });

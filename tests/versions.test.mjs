@@ -125,10 +125,10 @@ test('Agent Connect 0.1.30 carries the exact adapter and the rebuilt Better Pase
 });
 
 test('no bundled extension lists a host-provided Pi package in dependencies (Pi SDK 1.11 warns in every new chat)', () => {
-  // Pi Web 0.25 (SDK 1.11, core/resource-loader.js collectExtensionPackageWarnings) shows a warning toast in every new
+  // Pi Web 0.25+ (SDK 1.11+, core/resource-loader.js collectExtensionPackageWarnings) shows a warning toast in every new
   // conversation for an extension package whose package.json lists one of these in "dependencies". Agent Connect 0.1.29
   // listed @earendil-works/pi-coding-agent there, and the toast covered the first reply on HAOS; 0.1.30 moved it to
-  // peerDependencies with a "*" range.
+  // peerDependencies with a "*" range. tests/extension-package-warnings-live.test.mjs asks the image SDK itself.
   const hostProvided = ['@earendil-works/pi-agent-core', '@earendil-works/pi-ai', '@earendil-works/pi-coding-agent', '@earendil-works/pi-tui',
     '@mariozechner/pi-agent-core', '@mariozechner/pi-ai', '@mariozechner/pi-coding-agent', '@mariozechner/pi-tui', '@sinclair/typebox', 'typebox'];
   const archives = fs.readdirSync(path.join(root, 'candidate-packages')).filter(name => name.endsWith('.tgz'));
@@ -224,43 +224,42 @@ test('the image smoke exercises real sessions JSON over gzip HTTP with owned syn
 });
 
 
-test('Pi Web is rebuilt from exact 0.25.0 source with the three shared, hash-locked source patches and a Next 16.5.1 security gate', () => {
+test('Pi Web is rebuilt from exact 0.26.1 source with the two shared, hash-locked source patches and a Next 16.5.1 security gate', () => {
   const pin = JSON.parse(read('patches/pi-web-source/build-pins.json'));
   const sha = file => createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
-  assert.equal(pin.version, '0.25.0');
-  assert.equal(pin.sourceRef, 'v0.25.0');
-  assert.equal(pin.sourceCommit, '167d493f94a52682f70fe63bbc918cd8792886b7');
+  assert.equal(pin.version, '0.26.1');
+  assert.equal(pin.sourceRef, 'v0.26.1');
+  assert.equal(pin.sourceCommit, '5e5d582f24409adcbe4f81cdb22e485f3bc66696');
   assert.equal(pin.nextVersion, '16.5.1');
   assert.equal(pin.eslintConfigNextVersion, '16.5.1');
-  assert.equal(pin.piSdkVersion, '1.11.0');
-  assert.equal(pin.buildId, 'woow-pi-web-0.25.0-c1');
+  assert.equal(pin.piSdkVersion, '1.12.0');
+  assert.equal(pin.buildId, 'woow-pi-web-0.26.1-c1');
   assert.equal(pin.auditLevel, 'high');
   // Applied in this order; each file is the one the PaaS k3s and Podman packages carry (byte for byte).
   assert.deepEqual(pin.sourcePatches.map(entry => entry.patch), [
-    'patches/pi-web-source/pi-web-0.25.0-deps.patch',
-    'patches/pi-web-source/pi-web-0.25.0-preview-symlink-rotation.patch',
-    'patches/pi-web-source/pi-web-0.25.0-settings-tabs.patch',
+    'patches/pi-web-source/pi-web-0.26.1-deps.patch',
+    'patches/pi-web-source/pi-web-0.26.1-settings-tabs.patch',
   ]);
   for (const entry of pin.sourcePatches) assert.equal(sha(entry.patch), entry.sha256, entry.patch);
   assert.equal(pin.patch, pin.sourcePatches[0].patch);
   assert.equal(pin.patchSha256, pin.sourcePatches[0].sha256);
   assert.deepEqual(fs.readdirSync(path.join(root, 'patches/pi-web-source')).sort(),
-    ['build-pins.json', ...pin.sourcePatches.map(entry => path.basename(entry.patch))].sort(), 'no stale 0.12 patch is left to apply');
+    ['build-pins.json', ...pin.sourcePatches.map(entry => path.basename(entry.patch))].sort(), 'no stale 0.25 patch is left to apply');
   const deps = read(pin.patch);
   assert.match(deps, /"next": "16\.5\.1"/);
   assert.match(deps, /\+    "ws": "8\.23\.1"/, 'the ws override HA carried for 0.12 is in the shared patch');
   assert.match(deps, /\+    "parse5": "8\.1\.1"/);
   assert.match(deps, /\+    "es-toolkit": "1\.53\.1"/);
-  assert.match(deps, /generateBuildId: async \(\) => "woow-pi-web-0\.25\.0-c1"/);
-  const rotation = read(pin.sourcePatches[1].patch);
-  assert.match(rotation, /fs\.lstatSync\(link\)\.isSymbolicLink\(\) \? fs\.realpathSync\(link\) : link/);
-  const tabs = read(pin.sourcePatches[2].patch);
+  assert.match(deps, /generateBuildId: async \(\) => "woow-pi-web-0\.26\.1-c1"/);
+  // Upstream 0.26.1 already pins semver 7.8.6; the patch must not reintroduce the 0.25-era bump lines.
+  assert.doesNotMatch(deps, /-    "semver": "7\.8\.5"/);
+  const tabs = read(pin.sourcePatches[1].patch);
   for (const literal of ['"/omnigent?embedded=1"', '"/paseo/setup?embedded=1"', '"/ai-accounts?embedded=1"', '__INGRESS_PATH__'])
     assert.ok(tabs.includes(literal), `settings tabs patch: ${literal}`);
 
   const dockerfile = read('Dockerfile');
-  assert.match(dockerfile, /^ARG PI_WEB_VERSION=0\.25\.0$/m);
-  assert.match(dockerfile, /^ARG PI_WEB_SOURCE_COMMIT=167d493f94a52682f70fe63bbc918cd8792886b7$/m);
+  assert.match(dockerfile, /^ARG PI_WEB_VERSION=0\.26\.1$/m);
+  assert.match(dockerfile, /^ARG PI_WEB_SOURCE_COMMIT=5e5d582f24409adcbe4f81cdb22e485f3bc66696$/m);
   assert.match(dockerfile, /test \"\$PI_WEB_SOURCE_COMMIT\" = \"\$PINNED_SOURCE_COMMIT\"/);
   assert.match(dockerfile, /refs\/tags\/\$PINNED_SOURCE_REF/);
   assert.match(dockerfile, /rev-parse \"refs\/tags\/\$PINNED_SOURCE_REF\^\{commit\}\"/);
@@ -268,8 +267,12 @@ test('Pi Web is rebuilt from exact 0.25.0 source with the three shared, hash-loc
   assert.ok(dockerfile.includes('for (const p of require(process.argv[1]).sourcePatches) console.log(p.sha256 + "  /opt/" + p.patch)'),
     'the Dockerfile applies sourcePatches in their recorded order');
   assert.ok(dockerfile.includes('echo "$entry" | sha256sum --check --strict -;'), 'each source patch is hash-checked before it is applied');
-  assert.ok(dockerfile.includes('test "${#SOURCE_PATCHES[@]}" -eq 3;'));
-  assert.doesNotMatch(dockerfile, /preview-rotation\.patch|patch-omnigent-settings|patch-chatgpt-device-id|print-compiled-settings-pins|MCP_TYPESCRIPT_PREAMBLE/);
+  assert.ok(dockerfile.includes('test "${#SOURCE_PATCHES[@]}" -eq 2;'));
+  // Pi Web 0.26.1 (#2381): the build fails if the header-dropping launcher goes away; no preview-secret links remain.
+  assert.ok(dockerfile.includes('test -f "$ROOT/bin/next-server.js" && test ! -e "$ROOT/bin/rotate-preview-secrets.js";'));
+  assert.ok(dockerfile.includes('grep -qF \'"next-server.js"\' "$ROOT/bin/pi-web.js";'));
+  assert.doesNotMatch(dockerfile, /ln -s \/var\/cache\/pi-agent-preview|preview-props\.template\.json|prerender-manifest\.template\.json/);
+  assert.doesNotMatch(dockerfile, /preview-symlink-rotation\.patch|preview-rotation\.patch|patch-omnigent-settings|patch-chatgpt-device-id|print-compiled-settings-pins|MCP_TYPESCRIPT_PREAMBLE/);
   assert.ok(dockerfile.includes('rm -rf \"$ROOT/.git\" \"$ROOT/.next/cache\" \"$ROOT/node_modules/.cache\"'));
   assert.ok(dockerfile.includes('test ! -e \"$ROOT/.git\" && test ! -e \"$ROOT/.next/cache\"'));
   assert.match(dockerfile, /npm ci --include=dev/);
@@ -296,7 +299,9 @@ test('Pi Web is rebuilt from exact 0.25.0 source with the three shared, hash-loc
   assert.match(workflow, /NEXT_TELEMETRY_DISABLED=1 npm run build/);
   assert.match(workflow, /PI_WEB_ROOT=\"\$pi_web_root\" node --test/);
   assert.match(workflow, /patches\/tests\/container-layout-live\.test\.mjs/);
-  assert.doesNotMatch(workflow, /preview-rotation\.patch|patch-omnigent-settings|patch-chatgpt-device-id|npm pack @agegr\/pi-web/);
+  assert.match(workflow, /tests\/extension-package-warnings-live\.test\.mjs/);
+  assert.match(workflow, /lib\/request-security\.test\.mjs/);
+  assert.doesNotMatch(workflow, /preview-rotation\.test\.mjs|rotate-preview-secrets\.test\.mjs|preview-rotation\.patch|patch-omnigent-settings|patch-chatgpt-device-id|npm pack @agegr\/pi-web/);
 });
 
 test('the hard-coded Pi Web version in the add-on text follows the pin', () => {

@@ -1,0 +1,157 @@
+diff --git a/next.config.ts b/next.config.ts
+index 566fcb0..ac60945 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -17,6 +17,9 @@ try {
+ const gfmAutolinkEmailLoader = join(configDir, "lib/gfm-autolink-email-loader.cjs");
+ 
+ const nextConfig: NextConfig = {
++  // Woow containers (PaaS k3s, HA add-on, Podman): stable across identical
++  // source/lock inputs and both CI architectures.
++  generateBuildId: async () => "woow-pi-web-0.26.1-c1",
+   outputFileTracingRoot: configDir,
+   experimental: {
+     // proxy.ts matches /api/:path*, and Next buffers the request body whenever
+diff --git a/package-lock.json b/package-lock.json
+index 377133e..c6d8206 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -23,7 +23,7 @@
+         "js-yaml": "^5.2.3",
+         "next": "16.5.1",
+         "node-pty": "1.2.0-beta.15",
+-        "parse5": "^8.1.1",
++        "parse5": "8.1.1",
+         "proper-lockfile": "4.1.2",
+         "react": "^19.3.1",
+         "react-dom": "^19.3.1",
+@@ -531,9 +531,9 @@
+       }
+     },
+     "node_modules/@babel/core/node_modules/semver": {
+-      "version": "6.3.1",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.1.tgz",
+-      "integrity": "sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==",
++      "version": "6.3.2",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.2.tgz",
++      "integrity": "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==",
+       "dev": true,
+       "license": "ISC",
+       "bin": {
+@@ -575,9 +575,9 @@
+       }
+     },
+     "node_modules/@babel/helper-compilation-targets/node_modules/semver": {
+-      "version": "6.3.1",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.1.tgz",
+-      "integrity": "sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==",
++      "version": "6.3.2",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.2.tgz",
++      "integrity": "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==",
+       "dev": true,
+       "license": "ISC",
+       "bin": {
+@@ -5438,9 +5438,9 @@
+       }
+     },
+     "node_modules/dompurify": {
+-      "version": "3.4.17",
+-      "resolved": "https://registry.npmjs.org/dompurify/-/dompurify-3.4.17.tgz",
+-      "integrity": "sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==",
++      "version": "3.5.1",
++      "resolved": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.1.tgz",
++      "integrity": "sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==",
+       "dev": true,
+       "license": "(MPL-2.0 OR Apache-2.0)",
+       "optionalDependencies": {
+@@ -5700,14 +5700,16 @@
+       }
+     },
+     "node_modules/es-toolkit": {
+-      "version": "1.46.1",
+-      "resolved": "https://registry.npmjs.org/es-toolkit/-/es-toolkit-1.46.1.tgz",
+-      "integrity": "sha512-5eNtXOs3tbfxXOj04tjjseeWkRWaoCjdEI+96DgwzZoe6c9juL49pXlzAFTI72aWC9Y8p7168g6XIKjh7k6pyQ==",
++      "version": "1.53.1",
++      "resolved": "https://registry.npmjs.org/es-toolkit/-/es-toolkit-1.53.1.tgz",
++      "integrity": "sha512-VhMc6IXmexu8iYFfL2aaAww6IvJTdHlqBLruLoEUs33YD4IcP5DdZcLOybMsMmmLsiy1c8PsiLsrM0DdIuuRUA==",
+       "dev": true,
+       "license": "MIT",
+       "workspaces": [
+         "docs",
+-        "benchmarks"
++        "benchmarks",
++        "tests/types",
++        "tests/browser-compat"
+       ]
+     },
+     "node_modules/escalade": {
+@@ -6019,9 +6021,9 @@
+       }
+     },
+     "node_modules/eslint-config-next/node_modules/semver": {
+-      "version": "6.3.1",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.1.tgz",
+-      "integrity": "sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==",
++      "version": "6.3.2",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.2.tgz",
++      "integrity": "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==",
+       "dev": true,
+       "license": "ISC",
+       "bin": {
+@@ -9771,9 +9773,9 @@
+       }
+     },
+     "node_modules/node-exports-info/node_modules/semver": {
+-      "version": "6.3.1",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.1.tgz",
+-      "integrity": "sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==",
++      "version": "6.3.2",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.2.tgz",
++      "integrity": "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==",
+       "dev": true,
+       "license": "ISC",
+       "bin": {
+@@ -12254,9 +12256,9 @@
+       }
+     },
+     "node_modules/ws": {
+-      "version": "8.23.0",
+-      "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.0.tgz",
+-      "integrity": "sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==",
++      "version": "8.23.1",
++      "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz",
++      "integrity": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==",
+       "license": "MIT",
+       "engines": {
+         "node": ">=10.0.0"
+diff --git a/package.json b/package.json
+index c0de25e..a2f55e2 100644
+--- a/package.json
++++ b/package.json
+@@ -64,7 +64,7 @@
+     "js-yaml": "^5.2.3",
+     "next": "16.5.1",
+     "node-pty": "1.2.0-beta.15",
+-    "parse5": "^8.1.1",
++    "parse5": "8.1.1",
+     "proper-lockfile": "4.1.2",
+     "react": "^19.3.1",
+     "react-dom": "^19.3.1",
+@@ -107,6 +107,16 @@
+     "typescript": "^5"
+   },
+   "overrides": {
+-    "katex": "$katex"
++    "katex": "$katex",
++    "parse5": "$parse5",
++    "semver@6": "6.3.2",
++    "@earendil-works/pi-coding-agent": {
++      "semver": "7.8.6"
++    },
++    "dompurify": "3.5.1",
++    "ws": "8.23.1",
++    "es-toolkit": "1.53.1",
++    "hast-util-raw": "9.2.2",
++    "hast-util-from-html": "2.1.0"
+   }
+ }
