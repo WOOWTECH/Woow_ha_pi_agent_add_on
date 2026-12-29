@@ -29,7 +29,7 @@ try {
   const pkg = JSON.parse(fs.readFileSync(`${BUNDLE}/package.json`, 'utf8'));
   assert.equal(pkg.version, pins.omnigentPlugin.version);
   // Pi Web is not in versions.json: patches/pi-web-source/build-pins.json pins its source, patches and build.
-  assert.equal(JSON.parse(fs.readFileSync('/usr/local/lib/node_modules/@agegr/pi-web/package.json', 'utf8')).version, '0.25.0');
+  assert.equal(JSON.parse(fs.readFileSync('/usr/local/lib/node_modules/@agegr/pi-web/package.json', 'utf8')).version, '0.26.1');
   // Check the dependency actually installed in the final image, rather than
   // trusting the candidate manifest or the upstream package's declared range.
   assert.equal(JSON.parse(fs.readFileSync('/usr/local/lib/node_modules/@agegr/pi-web/node_modules/next/package.json', 'utf8')).version, '16.5.1');
@@ -37,7 +37,7 @@ try {
   // `pi-web update` would install an unpatched npm Pi Web, so it is refused; other commands pass through.
   assert.equal(fs.lstatSync('/usr/local/bin/pi-web').isSymbolicLink(), false);
   const piWebVersion = spawnSync('/usr/local/bin/pi-web', ['version'], { env: process.env, encoding: 'utf8', timeout: 30000 });
-  assert.equal(piWebVersion.status, 0, piWebVersion.stderr); assert.equal(piWebVersion.stdout.trim(), '0.25.0');
+  assert.equal(piWebVersion.status, 0, piWebVersion.stderr); assert.equal(piWebVersion.stdout.trim(), '0.26.1');
   for (const args of [['update'], ['update', '--check']]) {
     const refused = spawnSync('/usr/local/bin/pi-web', args, { env: process.env, encoding: 'utf8', timeout: 30000 });
     assert.equal(refused.status, 1, `pi-web ${args.join(' ')} must be refused`); assert.match(refused.stderr, /pi-web update is turned off in this container/);
