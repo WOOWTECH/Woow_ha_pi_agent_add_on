@@ -16,7 +16,7 @@ publication. The pins are recorded in `cli-runtime/versions.json`.
 | `@woowtech/pi-paseo` (Agent Connect) | 0.1.30 | `1d2b00f4aa04c59b09e81d797a78e2679c0a7ce0d8931b498834d8582d7816f8` |
 | `@woowtech/pi-omnigent-plugin` | 0.3.45 | `89b69e8fe989d240cd2522bd3462f245e7d7da37a1dd2523885120ceeee25ccc` |
 
-HA runs Pi Web 0.25.0 (0.16.0; 0.12.0 before) with its independent Ingress bridge. The
+HA runs Pi Web 0.26.1 (0.17.0; 0.25.0 in 0.16.x, 0.12.0 before) with its independent Ingress bridge. The
 Omnigent combined-patch SHA-256 is
 `5762db121641d8c686003d57c45a0b31264022d9357f1bcbcf35e0246e7356b6`. HA does not
 apply its 0.10 combined adapter; the official 0.12 bridge remains in use. The Agent Connect GUI supports older user-selected

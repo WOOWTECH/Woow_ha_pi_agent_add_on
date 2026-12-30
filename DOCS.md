@@ -181,7 +181,7 @@ Logs from each retry show up in the addon Logs tab under the `video-tools-init` 
 - Provider API keys are stored **inside pi-web** under `/data/pi-agent/` (persistent, covered by HA snapshots). Neither the addon nor pi log the values. Since v0.13.0 the addon `options.json` no longer holds any AI keys — rotate them in the pi-web Models panel.
 - The `env_vars` escape hatch is unvalidated *content-wise* — anything you set becomes a process env var. Do not paste secrets you would not otherwise trust in `/data/options.json`; that file lives on the HA host disk and is snapshotted with backups.
 - The nginx `X-Ingress-Path` header is whitelist-validated against `^/api/hassio_ingress/[A-Za-z0-9_-]{16,128}$` before it can reach any `sub_filter` body-rewrite or the shim's `window.__INGRESS_PATH__` literal — defense-in-depth against a misconfigured upstream proxy letting the client shape the header.
-- **The browser terminal (v0.14.0) is a root shell in the add-on container**, reachable from the UI at `POST /api/terminal`. This is not a new trust boundary: the agent's `bash` tool has always run arbitrary commands in the same container with the same privileges, so anyone who could open a chat could already do everything the terminal allows. What changed is that it is now direct rather than model-mediated. HA login plus `panel_admin: true` remain the controls. pi-web (0.12.0 and later; 0.25.0 since add-on 0.16.0) includes the upstream password-bypass fix; its `PI_WEB_PASSWORD` Basic Auth is deliberately not set — a second password in front of an already-authenticated Ingress endpoint is friction without a matching gain.
+- **The browser terminal (v0.14.0) is a root shell in the add-on container**, reachable from the UI at `POST /api/terminal`. This is not a new trust boundary: the agent's `bash` tool has always run arbitrary commands in the same container with the same privileges, so anyone who could open a chat could already do everything the terminal allows. What changed is that it is now direct rather than model-mediated. HA login plus `panel_admin: true` remain the controls. pi-web (0.12.0 and later; 0.25.0 since add-on 0.16.0, 0.26.1 since 0.17.0) includes the upstream password-bypass fix; its `PI_WEB_PASSWORD` Basic Auth is deliberately not set — a second password in front of an already-authenticated Ingress endpoint is friction without a matching gain.
 
 ## Troubleshooting
 
@@ -192,6 +192,14 @@ Logs from each retry show up in the addon Logs tab under the `video-tools-init` 
 - **Sidebar tile missing** — the Supervisor API POST during boot occasionally fails on slow supervisors. Toggle "Show in sidebar" manually on the add-on's Info tab.
 - **Worktree disappeared after addon update** — should not happen since v0.10.0 (`HOME=/data/pi-agent/home`). If you upgraded from ≤v0.9.1, pre-existing worktrees were on the ephemeral rootfs and did not carry over — recreate them under `HOME` this time.
 
+
+## Pi Web 0.26.1 (0.17.0)
+
+0.17.0 起內建 Pi Web 0.26.1（上游 v0.26.1 `5e5d582f`，Next.js 16.5.1、Pi SDK 1.12.0），仍從固定的上游原始碼建置，套用兩支與 Podman 逐位元組相同的原始碼補丁（`patches/pi-web-source/build-pins.json`）：依賴安全版本、設定頁的 Omnigent／Agent Connect／AI 帳號分頁。
+
+- 預覽密鑰：上游 0.26.1（#2381）拿掉自己的輪替，改由 `bin/next-server.js` 啟動 Next，並丟掉每個請求的 `x-prerender-revalidate` 標頭，公開的預覽 id 不能再略過密碼與 Host／Origin 檢查，原本的輪替補丁拿掉。第二層：每次啟動 `prepare-preview.mjs` 以 UID 1000 在 `/var/cache/pi-agent-preview` 寫入新密鑰，寫不了就拒絕啟動（記錄「Cannot prepare private pi-web preview manifest; refusing to start.」）。
+- 上游 #2328 拒絕同站（same-site）與跨站的瀏覽器 API 請求（403）。HA Ingress 是同來源，頁面、API 與三個設定頁照常可用（`tests/ha-nonroot/verify.py` 的 ingress-same-origin 檢查）。
+- `pi-web update` 仍停用，`PI_WEB_SKIP_VERSION_CHECK=1`；`/data/pi-agent/pi-web-run` 仍不進 HA 備份。Agent Connect 0.1.30、Omnigent 0.3.45、共用 runtime 0.1.6、Paseo daemon 0.18.1 不變。
 
 ## Pi Web 0.25.0 (0.16.0)
 
@@ -214,7 +222,7 @@ Logs from each retry show up in the addon Logs tab under the `video-tools-init` 
 
 主機離線時（例如 host 程序因記憶體不足結束），設定頁會顯示 **重新連線**：以此 addon 先前完成的登入恢復同一個 host，不需輸入密碼，也不發送模型訊息。設定頁會顯示插件回報的問題原因碼；插件提供提示時，依頁面語言顯示下一步。若主機身分已被另一個 Omnigent 帳號使用（`NEEDS_RESET_ID`），在 addon 終端執行 `omnigent host reset-id --yes`，再於設定頁重新登入；server 上原本的 host 記錄不會自動刪除。背景啟動與恢復的結果會以狀態與原因碼寫入 addon 日誌。
 
-此版本使用 **Pi Web 0.25.0**（0.16.0 起），原生 Omnigent 設定分頁與獨立頁使用相同的私有 bridge。Pi Web 0.25 在設定開著時保留看過的分頁，關閉設定才會卸載登入表單；在表單按 Escape 可關閉設定。Addon 內的 `pi-omnigent` 會拒絕 `install-ui`、`activate`、`install-host` 與 `launch-web`：它們會建立只支援 Pi Web 0.10 的介面副本或第二個 Pi Web 啟動器；其他指令照常交給插件。連線資料只由設定頁表單處理。
+此版本使用 **Pi Web 0.26.1**（0.17.0 起；0.16.0 為 0.25.0），原生 Omnigent 設定分頁與獨立頁使用相同的私有 bridge。Pi Web 0.25 起在設定開著時保留看過的分頁，關閉設定才會卸載登入表單；在表單按 Escape 可關閉設定。Addon 內的 `pi-omnigent` 會拒絕 `install-ui`、`activate`、`install-host` 與 `launch-web`：它們會建立只支援 Pi Web 0.10 的介面副本或第二個 Pi Web 啟動器；其他指令照常交給插件。連線資料只由設定頁表單處理。
 
 既有自訂插件來源、連線資料與原生 Plugins 停用狀態都保留；移除插件後重啟不會自動裝回。需要恢復時在 Plugins 新增本機來源 `/opt/woow/pi-omnigent-plugin`，或安裝公開 GitHub source。來源與首次註冊記錄位於 `/data/pi-agent/omnigent-plugin/image-seed.json`。底層套件、host 身分及設定沿用原插件路徑並包含於 HA 備份。
 

@@ -320,10 +320,10 @@ test('the hard-coded Pi Web version in the add-on text follows the pin', () => {
   const { version } = JSON.parse(read('patches/pi-web-source/build-pins.json'));
   for (const file of ['config.yaml', 'rootfs/usr/local/bin/pi-omnigent', 'rootfs/usr/local/share/pi-omnigent-ha/index.html',
     'tests/omnigent-image-smoke.mjs', 'tests/paseo-image-smoke.mjs']) {
-    // The config.yaml description is Store text: it changes in the release PR, together with `version`.
-    const text = file === 'config.yaml' ? read(file).replace(/^description: .*$/m, '') : read(file);
+    const text = read(file);
+    // "pi-web" counts too: the config.yaml description (Store text) says "pi-web <version>".
     // "Pi Web 0.10" is the plugin's own UI overlay, which the add-on refuses to install; every other version is ours.
-    const named = [...text.matchAll(/Pi ?Web[ -]+(?:維持 |版本為 )?(\d+\.\d+(?:\.\d+)?)/gi)].map(match => match[1]).filter(value => value !== '0.10');
+    const named = [...text.matchAll(/Pi[ -]?Web[ -]+(?:維持 |版本為 )?(\d+\.\d+(?:\.\d+)?)/gi)].map(match => match[1]).filter(value => value !== '0.10');
     assert.ok(named.length > 0, `${file} names the Pi Web version`);
     for (const value of named) assert.ok(version.startsWith(value), `${file} still says Pi Web ${value}`);
   }
