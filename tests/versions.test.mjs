@@ -268,10 +268,22 @@ test('Pi Web is rebuilt from exact 0.26.1 source with the two shared, hash-locke
     'the Dockerfile applies sourcePatches in their recorded order');
   assert.ok(dockerfile.includes('echo "$entry" | sha256sum --check --strict -;'), 'each source patch is hash-checked before it is applied');
   assert.ok(dockerfile.includes('test "${#SOURCE_PATCHES[@]}" -eq 2;'));
-  // Pi Web 0.26.1 (#2381): the build fails if the header-dropping launcher goes away; no preview-secret links remain.
+  // Pi Web 0.26.1 (#2381): the build fails if the header-dropping launcher goes away.
   assert.ok(dockerfile.includes('test -f "$ROOT/bin/next-server.js" && test ! -e "$ROOT/bin/rotate-preview-secrets.js";'));
   assert.ok(dockerfile.includes('grep -qF \'"next-server.js"\' "$ROOT/bin/pi-web.js";'));
-  assert.doesNotMatch(dockerfile, /ln -s \/var\/cache\/pi-agent-preview|preview-props\.template\.json|prerender-manifest\.template\.json/);
+  // Second layer, the same as Podman: both secrets files link into the private directory, the build copies stay
+  // root-owned as *.image.json, and prepare-preview.mjs (Podman's file, byte for byte) rotates them at every start.
+  assert.ok(dockerfile.includes('ln -s /var/cache/pi-agent-preview/prerender-manifest.json /opt/piweb-source/package/.next/prerender-manifest.json'));
+  assert.ok(dockerfile.includes('ln -s /var/cache/pi-agent-preview/preview-props.json /opt/piweb-source/package/.next/server/preview-props.json'));
+  assert.ok(dockerfile.includes('install -d -o 1000 -g 1000 -m 0700 /var/cache/pi-agent-preview'));
+  assert.doesNotMatch(dockerfile, /preview-props\.template\.json|prerender-manifest\.template\.json/);
+  const start = read('rootfs/usr/local/lib/pi-agent-runtime/start');
+  const prepareCall = start.indexOf('node /usr/local/lib/pi-web/prepare-preview.mjs');
+  assert.ok(prepareCall > 0 && prepareCall < start.indexOf('exec node /usr/local/lib/pi-paseo-ha/launch.mjs'), 'prepare-preview runs before Pi Web starts');
+  assert.match(start, /^set -eu$/m, 'a failed prepare-preview stops the start');
+  for (const file of ['prerender-manifest.image.json', 'server/preview-props.image.json', '/var/cache/pi-agent-preview'])
+    assert.ok(start.includes(file), `start passes ${file} to prepare-preview`);
+  assert.match(read('rootfs/usr/local/lib/pi-web/prepare-preview.mjs'), /randomBytes\(16\)\.toString\('hex'\)/);
   assert.doesNotMatch(dockerfile, /preview-symlink-rotation\.patch|preview-rotation\.patch|patch-omnigent-settings|patch-chatgpt-device-id|print-compiled-settings-pins|MCP_TYPESCRIPT_PREAMBLE/);
   assert.ok(dockerfile.includes('rm -rf \"$ROOT/.git\" \"$ROOT/.next/cache\" \"$ROOT/node_modules/.cache\"'));
   assert.ok(dockerfile.includes('test ! -e \"$ROOT/.git\" && test ! -e \"$ROOT/.next/cache\"'));
@@ -308,7 +320,8 @@ test('the hard-coded Pi Web version in the add-on text follows the pin', () => {
   const { version } = JSON.parse(read('patches/pi-web-source/build-pins.json'));
   for (const file of ['config.yaml', 'rootfs/usr/local/bin/pi-omnigent', 'rootfs/usr/local/share/pi-omnigent-ha/index.html',
     'tests/omnigent-image-smoke.mjs', 'tests/paseo-image-smoke.mjs']) {
-    const text = read(file);
+    // The config.yaml description is Store text: it changes in the release PR, together with `version`.
+    const text = file === 'config.yaml' ? read(file).replace(/^description: .*$/m, '') : read(file);
     // "Pi Web 0.10" is the plugin's own UI overlay, which the add-on refuses to install; every other version is ours.
     const named = [...text.matchAll(/Pi ?Web[ -]+(?:維持 |版本為 )?(\d+\.\d+(?:\.\d+)?)/gi)].map(match => match[1]).filter(value => value !== '0.10');
     assert.ok(named.length > 0, `${file} names the Pi Web version`);

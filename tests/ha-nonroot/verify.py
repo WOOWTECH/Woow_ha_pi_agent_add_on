@@ -21,8 +21,8 @@ SETTINGS_SOCKETS = Path('/run/pi-agent-settings')  # rootfs/usr/local/lib/pi-lau
 
 def preview_id_statuses(build_time_id, live_id, port=30141, wait=30):
     """HTTP status of the running pi-web for a request without a preview id, with the published
-    build-time id, and with another id (`live`). The Host header is untrusted on purpose: the
-    proxy answers 403 for it unless Next skips the proxy, which Next 16.5 does for the id in
+    build-time id, and with the id of this start (`live`). The Host header is untrusted on purpose:
+    the proxy answers 403 for it unless Next skips the proxy, which Next 16.5 does for the id in
     server/preview-props.json unless the launcher dropped the header (Pi Web 0.26.1,
     bin/next-server.js). Statuses only: no id reaches a log or an artifact."""
     def status(preview_id):
@@ -139,30 +139,45 @@ def prerequisites():
     assert Path('/etc/timezone').read_text().strip() == zone
     assert Path('/etc/localtime').samefile(Path('/usr/share/zoneinfo') / zone)
     print(f'Pi Web timezone verified: {zone}', file=sys.stderr)
-    # Pi Web 0.26.1 (#2381) no longer rotates the preview secrets: bin/next-server.js drops the
-    # x-prerender-revalidate header from every request instead. Both files stay where the build put
-    # them, root-owned and read-only for the service, and the published (build-time) id, which every
-    # image carries, must not skip the proxy. Hashes and statuses only: no id reaches a log or an artifact.
-    assert not Path('/var/cache/pi-agent-preview').exists(), '0.25.0 private preview directory is back'
+    # Two layers keep the published (build-time) preview id, which every image carries, from skipping
+    # the proxy. Pi Web 0.26.1 (#2381) starts Next through bin/next-server.js, which drops the
+    # x-prerender-revalidate header from every request; and, as on Native and Podman, both secrets
+    # files are links into the private, runtime-owned /var/cache/pi-agent-preview, where
+    # prepare-preview.mjs (pi-agent-runtime/start) writes fresh secrets at every start from the
+    # root-owned *.image.json build copies. Hashes and statuses only: no id reaches a log or an artifact.
+    next_dir = Path('/opt/piweb-source/package/.next')
+    private = Path('/var/cache/pi-agent-preview')
+    directory = private.stat()
+    assert (directory.st_uid, directory.st_gid, directory.st_mode & 0o777) == (1000, 1000, 0o700)
     preview_hashes = {}
-    files = {}
+    files, images = {}, {}
     for name in ('prerender-manifest.json', 'server/preview-props.json'):
-        path = Path('/opt/piweb-source/package/.next') / name
-        assert path.is_file() and not path.is_symlink(), f'{name} must be the build-time file, not a link'
-        info = path.stat()
-        assert info.st_uid == 0 and not info.st_mode & 0o022, f'{name} must stay root-owned and not writable by others'
-        files[name] = json.loads(path.read_text())
+        link = next_dir / name
+        target = private / Path(name).name
+        assert link.is_symlink() and link.resolve() == target, f'{name} must be a link into {private}'
+        info = target.stat()
+        assert (info.st_uid, info.st_gid, info.st_mode & 0o777) == (1000, 1000, 0o600), f'{name}: private copy owner/mode'
+        image = next_dir / name.replace('.json', '.image.json')
+        image_info = image.stat()
+        assert image.is_file() and not image.is_symlink() and image_info.st_uid == 0 and not image_info.st_mode & 0o022, \
+            f'{image.name} must stay a root-owned build copy'
+        files[name] = json.loads(target.read_text())
+        images[name] = json.loads(image.read_text())
     actual = files['prerender-manifest.json']['preview']
     props = files['server/preview-props.json']
+    original = images['server/preview-props.json']
     for key, length in (('previewModeId', 32), ('previewModeSigningKey', 64), ('previewModeEncryptionKey', 64)):
         value = props[key]
         assert len(value) == length and all(c in '0123456789abcdef' for c in value)
         assert value == actual[key], f'{key} differs between the manifest and server/preview-props.json'
+        assert value != original[key], f'{key} was not rotated at startup'
+        assert images['prerender-manifest.json']['preview'][key] == original[key], f'{key}: the two build copies disagree'
         preview_hashes[key] = hashlib.sha256(value.encode()).hexdigest()
-    preview_http = preview_id_statuses(props['previewModeId'], hashlib.sha256(os.urandom(16)).hexdigest()[:32])
+    assert not [p.name for p in private.iterdir() if p.name.endswith('.tmp')], 'prepare-preview left a temp file'
+    preview_http = preview_id_statuses(original['previewModeId'], props['previewModeId'])
     assert preview_http['plain'] == 403, f'untrusted-Host control must be refused by the proxy: {preview_http}'
     assert preview_http['buildTime'] == 403, f'the published preview id still skips the proxy: {preview_http}'
-    assert preview_http['live'] == 403, f'an arbitrary preview id must not skip the proxy either: {preview_http}'
+    assert preview_http['live'] == 403, f'the id of this start must not skip the proxy either (header dropped): {preview_http}'
     pid = services['/usr/local/lib/pi-paseo-ha/launch.mjs']
     reader = subprocess.run(LAUNCHER + ['/usr/bin/python3', '-I', '-c',
         "import json,pathlib,sys; print(json.dumps(dict(s.split('=',1) for s in pathlib.Path('/proc/'+sys.argv[1]+'/environ').read_bytes().decode().split('\\0') if '=' in s)))", str(pid)],
@@ -186,7 +201,7 @@ def prerequisites():
     assert root.returncode != 0 and 'root' in root.stderr.lower() and 'permissions' in root.stderr.lower(), 'official root guard must remain intact'
     return dict(manifest=manifest, env=env, clean=clean, args=args,
                 proof=dict(serviceUids={name: 1000 for name in services}, launcher=identity, previewHashes=preview_hashes,
-                           previewProps=dict(buildTimeFiles=True, headerDropped=True, sameSecretsAsManifest=True, httpStatuses=preview_http),
+                           previewProps=dict(linkedPrivate=True, rotated=True, headerDropped=True, sameSecretsAsManifest=True, httpStatuses=preview_http),
                            rootGuardRetained=True, supervisorFixture=True, loggedIn=False))
 
 

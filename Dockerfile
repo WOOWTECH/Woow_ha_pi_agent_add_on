@@ -101,6 +101,10 @@ RUN apt-get update \
 # Next through bin/next-server.js, which drops the x-prerender-revalidate
 # header from every request, so the build-time (published) preview id can no
 # longer skip proxy.ts. The build fails below if that launcher goes away.
+# As on Native and Podman, a second layer stays: both secrets files are links
+# into the private /var/cache/pi-agent-preview, and prepare-preview.mjs (run by
+# pi-agent-runtime/start) gives them fresh secrets at every start, in case Next
+# is ever started without the launcher (see the runtime-identity step below).
 # Since 0.26.1 (#2328) an /api request that carries Sec-Fetch-Site is accepted
 # only when it is `same-origin` or `none`. Behind HA Ingress the page and its
 # requests share the Home Assistant origin, so they are `same-origin`
@@ -245,7 +249,7 @@ RUN set -euo pipefail; \
       node --test /opt/patches/tests/extension-cache-live.test.mjs
 
 # Settings › Omnigent, Agent Connect and AI 帳號 are part of the source build
-# (pi-web-0.25.0-settings-tabs.patch, checked in the chunks above); nothing in
+# (pi-web-0.26.1-settings-tabs.patch, checked in the chunks above); nothing in
 # the compiled output is patched any more.
 
 
@@ -519,21 +523,31 @@ RUN PINS=/usr/local/share/woow-ha-pi-agent/versions.json \
 
 # Fixed identity across image upgrades; persistent HOME is never copied from root.
 #
-# Only the Next cache moves to the private, runtime-owned /var/cache/pi-agent-next; .next stays
-# root-owned and read-only. Since Pi Web 0.26.1 nothing rewrites the preview-secret files at start
-# (upstream #2381): bin/next-server.js drops the x-prerender-revalidate header instead, so the
-# build-time values in .next/prerender-manifest.json and .next/server/preview-props.json can stay
-# where the build put them (0.25.0 needed them behind links in /var/cache/pi-agent-preview).
-# tests/preview-live.test.mjs and tests/ha-nonroot/verify.py check that the published id is refused.
+# The Next cache moves to the private, runtime-owned /var/cache/pi-agent-next; .next stays
+# root-owned and read-only. The preview-mode secrets live in TWO files (Next 16.4 and later compare
+# x-prerender-revalidate with server/preview-props.json, not with prerender-manifest.json). Pi Web
+# 0.26.1 (#2381) drops that header in bin/next-server.js, so the build-time (published) id no longer
+# skips proxy.ts; as a second layer, the same as Native and Podman, the build copies stay root-owned
+# as *.image.json and both live paths are links into the private, runtime-owned
+# /var/cache/pi-agent-preview, where prepare-preview.mjs (pi-agent-runtime/start) writes one set of
+# fresh secrets at every start and refuses to start if it cannot. `test -f` fails the build if a Next
+# upgrade moves either file. tests/preview-live.test.mjs, patches/tests/container-layout-live.test.mjs
+# and tests/ha-nonroot/verify.py check the rotation and that no preview id skips the proxy.
 RUN groupadd --gid 1000 piagent \
     && useradd --uid 1000 --gid 1000 --home-dir /data/pi-agent/home --no-create-home --shell /bin/bash piagent \
     && install -d -o 1000 -g 1000 -m 0700 /var/cache/pi-agent-next \
     && test ! -e /opt/piweb-source/package/.next/cache \
     && test ! -L /opt/piweb-source/package/.next/cache \
     && ln -s /var/cache/pi-agent-next /opt/piweb-source/package/.next/cache \
+    && install -d -o 1000 -g 1000 -m 0700 /var/cache/pi-agent-preview \
+    && test -f /opt/piweb-source/package/.next/prerender-manifest.json \
+    && test ! -L /opt/piweb-source/package/.next/prerender-manifest.json \
+    && mv /opt/piweb-source/package/.next/prerender-manifest.json /opt/piweb-source/package/.next/prerender-manifest.image.json \
+    && ln -s /var/cache/pi-agent-preview/prerender-manifest.json /opt/piweb-source/package/.next/prerender-manifest.json \
     && test -f /opt/piweb-source/package/.next/server/preview-props.json \
     && test ! -L /opt/piweb-source/package/.next/server/preview-props.json \
-    && test ! -L /opt/piweb-source/package/.next/prerender-manifest.json
+    && mv /opt/piweb-source/package/.next/server/preview-props.json /opt/piweb-source/package/.next/server/preview-props.image.json \
+    && ln -s /var/cache/pi-agent-preview/preview-props.json /opt/piweb-source/package/.next/server/preview-props.json
 
 COPY rootfs/ /
 COPY tests/omnigent-image-smoke.mjs /tmp/omnigent-image-smoke.mjs
@@ -559,6 +573,7 @@ RUN chmod +x \
       /usr/local/bin/codex \
       /usr/local/bin/pi-omnigent \
       /usr/local/bin/pi-agent-share-state.mjs \
+    && node --check /usr/local/lib/pi-web/prepare-preview.mjs \
     && sh -n /usr/local/bin/claude \
     && sh -n /usr/local/bin/codex \
     && sh -n /usr/local/bin/pi-omnigent \
@@ -581,7 +596,13 @@ RUN chmod +x \
 
 # CI has no HA bridge address; check a copy with a loopback listener.
 # The installed shared suite includes cold/warm metadata-cache MCP startup.
-RUN --network=none sed 's/listen 172.30.32.1:30142/listen 127.0.0.1:30142/' /etc/nginx/nginx.conf > /tmp/nginx-ci.conf \
+# The smoke starts the real Pi Web as root, so first write the private preview copies the way the
+# service does (prepare-preview.mjs as UID 1000, which owns /var/cache/pi-agent-preview); the step
+# after the smoke removes them again, so the image ships no generated secrets.
+RUN --network=none setpriv --reuid=1000 --regid=1000 --clear-groups -- node /usr/local/lib/pi-web/prepare-preview.mjs \
+       /opt/piweb-source/package/.next/prerender-manifest.image.json /var/cache/pi-agent-preview \
+       /opt/piweb-source/package/.next/server/preview-props.image.json \
+    && sed 's/listen 172.30.32.1:30142/listen 127.0.0.1:30142/' /etc/nginx/nginx.conf > /tmp/nginx-ci.conf \
     && nginx -t -c /tmp/nginx-ci.conf \
     && rm /tmp/nginx-ci.conf \
     && timeout 300s node /tmp/omnigent-image-smoke.mjs \
@@ -597,11 +618,15 @@ RUN --network=none sed 's/listen 172.30.32.1:30142/listen 127.0.0.1:30142/' /etc
     && rm /tmp/omnigent-image-smoke.mjs /tmp/sessions-http-json-acceptance.mjs /tmp/paseo-image-smoke.mjs /tmp/paseo-native-runtime.mjs /tmp/shared-distribution.test.mjs /tmp/shared-sync-only.test.mjs
 
 # The smoke test above starts the real Pi Web as root. Hand over anything the root-run check left in
-# the private Next cache, and fail the build, not the first start, if one thing there still belongs to
-# someone else.
+# the private Next cache, remove the preview copies written for it (every start writes fresh ones),
+# and fail the build, not the first start, if one thing there still belongs to someone else or the
+# preview directory is not the empty, private, runtime-owned one prepare-preview.mjs requires.
 RUN chown -R 1000:1000 /var/cache/pi-agent-next \
     && test -z "$(find /var/cache/pi-agent-next ! -user 1000 -print -quit)" \
-    && test ! -e /var/cache/pi-agent-preview
+    && rm -f /var/cache/pi-agent-preview/prerender-manifest.json /var/cache/pi-agent-preview/preview-props.json \
+    && test -z "$(find /var/cache/pi-agent-preview -mindepth 1 -print -quit)" \
+    && test "$(stat -c '%u:%g:%a' /var/cache/pi-agent-preview)" = '1000:1000:700' \
+    && test -z "$(find /opt/piweb-source/package/.next/prerender-manifest.image.json /opt/piweb-source/package/.next/server/preview-props.image.json \( ! -type f -o ! -user 0 -o -perm /022 \) -print)"
 
 # Agent Connect runs as UID 1000. At every start it chmods the runtime directory to 0700 and replaces the receipt
 # <release>/.pi-paseo-runtime.json (plugin src/state.mjs privateDirectory/atomicJson, run by installRuntime and

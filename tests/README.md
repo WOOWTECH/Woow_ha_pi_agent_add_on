@@ -29,17 +29,23 @@ order). They and the files below are shared byte for byte with the PaaS k3s and
 Podman packages; change them there together, never here alone. The 0.25.0
 preview-symlink-rotation patch is retired: since 0.26.1 (upstream #2381)
 `bin/pi-web.js` starts Next through `bin/next-server.js`, which drops the
-`x-prerender-revalidate` header, and nothing rewrites the preview files.
+`x-prerender-revalidate` header. As on Native and Podman a second layer stays:
+both preview files are links into the private `/var/cache/pi-agent-preview`,
+and `rootfs/usr/local/lib/pi-web/prepare-preview.mjs` (Podman's file, byte for
+byte; run by `pi-agent-runtime/start`) writes fresh secrets there at every start.
 
-- `tests/preview-live.test.mjs` (`PI_WEB_ROOT` = the built, pruned package): through
-  the launcher, on the image's layout (read-only `.next`, build-time preview
-  files), the published preview id and a random id meet the password gate and
-  the files stay unchanged; Next started without the launcher honours the same
-  id (positive control).
-- `patches/tests/container-layout-live.test.mjs` (same root): the real server in
-  the image's layout writes nothing in `.next`, refuses the published id, and
-  serves the `pi-web` wrapper (`update` refused), the Settings tabs in the served
-  chunks and the ChatGPT sign-in.
+- `tests/preview-live.test.mjs` (`PI_WEB_ROOT` = the built, pruned package): on the
+  image's layout (read-only `.next`, links into a private directory,
+  prepare-preview before each of two starts) the secrets rotate at every start,
+  and through the launcher the published, a random and the current id all meet
+  the password gate; Next started without the launcher honours only the current
+  id (positive control and second layer); prepare-preview fails closed.
+- `patches/tests/container-layout-live.test.mjs` (same root; byte-identical to
+  Podman's, `PI_PREPARE_PREVIEW` = this repo's `prepare-preview.mjs` outside the
+  image): the real server in the same layout writes nothing in `.next`, no
+  preview id skips the gate through the launcher, a direct Next honours only the
+  rotated id, and it serves the `pi-web` wrapper (`update` refused), the Settings
+  tabs in the served chunks and the ChatGPT sign-in.
 - `tests/extension-package-warnings-live.test.mjs` (same root): the image SDK's
   own resource loader reports no "Host-provided extension packages" warning (the
   toast over the first reply of every new chat) for any bundled extension
@@ -57,7 +63,8 @@ preview-symlink-rotation patch is retired: since 0.26.1 (upstream #2381)
   fixed" without changing the file.
 
 ```sh
-PI_WEB_ROOT=/path/to/package node --test tests/preview-live.test.mjs patches/tests/container-layout-live.test.mjs
+PI_WEB_ROOT=/path/to/package PI_PREPARE_PREVIEW="$PWD/rootfs/usr/local/lib/pi-web/prepare-preview.mjs" \
+  node --test tests/preview-live.test.mjs patches/tests/container-layout-live.test.mjs
 PI_WEB_ROOT=/path/to/package node --test tests/extension-package-warnings-live.test.mjs
 PI_WEB_ROOT=/path/to/package node --test patches/tests/chatgpt-device-id-upstream.test.mjs
 node patches/tests/pi-sdk-cjk-paths.mjs /path/to/package
@@ -66,7 +73,7 @@ node patches/tests/pi-sdk-cjk-paths.mjs /path/to/package
 ## HA native Omnigent settings
 
 Settings › Omnigent, Agent Connect and AI 帳號 come from
-`patches/pi-web-source/pi-web-0.25.0-settings-tabs.patch` (source, before the
+`patches/pi-web-source/pi-web-0.26.1-settings-tabs.patch` (source, before the
 build). The frame address is built in the browser from `window.__INGRESS_PATH__`,
 which nginx injects at `</head>`.
 

@@ -308,12 +308,15 @@ jobs:
       run: |
         PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/patches/tests/extension-cache-live.test.mjs"
     # Next 16.4+ compares x-prerender-revalidate with server/preview-props.json. Start the real
-    # launcher on this production tree with the image's private-link layout and ask the server:
-    # the published build-time preview id must stay refused, only the id of the launch honoured.
-    # The shared container-layout proof adds the update-refusing pi-web wrapper, the Settings tabs
-    # in the served chunks and the ChatGPT sign-in on the same read-only layout.
-    - name: Live proof that no preview id skips the proxy (the launcher drops the header)
+    # launcher on this production tree with the image's private-link layout, rotated by the image's
+    # prepare-preview.mjs before each start, and ask the server: no preview id (published, random or
+    # this start's) skips the proxy, because bin/next-server.js drops the header; Next started
+    # without the launcher honours only this start's id (positive control and second layer).
+    # The shared container-layout proof (byte-identical to Podman's) adds the update-refusing pi-web
+    # wrapper, the Settings tabs in the served chunks and the ChatGPT sign-in on the same layout.
+    - name: Live proof that no preview id skips the proxy (header dropped, secrets rotated)
       run: |
+        export PI_PREPARE_PREVIEW="$GITHUB_WORKSPACE/rootfs/usr/local/lib/pi-web/prepare-preview.mjs"
         PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/tests/preview-live.test.mjs"
         PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/patches/tests/container-layout-live.test.mjs"
     # Pi SDK 1.11+ warns in every new chat for an extension package that lists a host-provided Pi package in

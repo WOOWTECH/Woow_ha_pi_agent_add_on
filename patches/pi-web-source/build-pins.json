@@ -9,11 +9,11 @@
   "piSdkVersion": "1.12.0",
   "buildId": "woow-pi-web-0.26.1-c1",
   "patch": "patches/pi-web-source/pi-web-0.26.1-deps.patch",
-  "patchSha256": "e2cd7a1108bacb6c9107d5eb0d8459a2c08b39c8e3fa1bfdf7ce283894efc74f",
+  "patchSha256": "564405efcf62ee33b07ebbd865c8ec1641c4ab96fd51993f3e8720ee9a339ce7",
   "sourcePatches": [
     {
       "patch": "patches/pi-web-source/pi-web-0.26.1-deps.patch",
-      "sha256": "e2cd7a1108bacb6c9107d5eb0d8459a2c08b39c8e3fa1bfdf7ce283894efc74f"
+      "sha256": "564405efcf62ee33b07ebbd865c8ec1641c4ab96fd51993f3e8720ee9a339ce7"
     },
     {
       "patch": "patches/pi-web-source/pi-web-0.26.1-settings-tabs.patch",
