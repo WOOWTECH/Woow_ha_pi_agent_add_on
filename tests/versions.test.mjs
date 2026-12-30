@@ -327,4 +327,9 @@ test('the hard-coded Pi Web version in the add-on text follows the pin', () => {
     assert.ok(named.length > 0, `${file} names the Pi Web version`);
     for (const value of named) assert.ok(version.startsWith(value), `${file} still says Pi Web ${value}`);
   }
+  // The loop above reads the whole of config.yaml, whose backup_exclude comments also name Pi Web 0.26.1, so a
+  // description without any version would still pass there. The Store text itself must name the exact pin.
+  const description = read('config.yaml').match(/^description: (.*)$/m)?.[1] ?? '';
+  assert.ok(mentions(description, `pi-web ${version}`) || mentions(description, `Pi Web ${version}`),
+    `the config.yaml description (Store text) names pi-web ${version}: ${description}`);
 });
