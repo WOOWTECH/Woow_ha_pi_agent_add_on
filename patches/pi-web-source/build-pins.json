@@ -9,18 +9,18 @@
   "piSdkVersion": "1.12.0",
   "buildId": "woow-pi-web-0.26.1-c1",
   "patch": "patches/pi-web-source/pi-web-0.26.1-deps.patch",
-  "patchSha256": "564405efcf62ee33b07ebbd865c8ec1641c4ab96fd51993f3e8720ee9a339ce7",
+  "patchSha256": "f72bcd365e4508dd7667fc82b4410effad72a77b2f8f6aefe84783b02ba024d0",
   "sourcePatches": [
     {
       "patch": "patches/pi-web-source/pi-web-0.26.1-deps.patch",
-      "sha256": "564405efcf62ee33b07ebbd865c8ec1641c4ab96fd51993f3e8720ee9a339ce7"
+      "sha256": "f72bcd365e4508dd7667fc82b4410effad72a77b2f8f6aefe84783b02ba024d0"
     },
     {
       "patch": "patches/pi-web-source/pi-web-0.26.1-settings-tabs.patch",
       "sha256": "444bbd5213f07506897d1232f3db36828bcd6707ca1faa8ba6b4c6e72df227c2"
     }
   ],
-  "patchedPackageJsonSha256": "f638d95e627219eeadd4228c7cf27109ae87ebf62a17c13d296ea4112e8a491d",
-  "patchedPackageLockSha256": "1a528f6dcd4f741275943514cae164d3f4e7c9f349767ea018c8b789532a7014",
+  "patchedPackageJsonSha256": "9482ab737de1999789273cf4511874c50ad054687627dcada5a97d88f104d9db",
+  "patchedPackageLockSha256": "1fba67b935e0b12e0b448bc5f3df9ceb2105e72a2d976333cf5aad5cdacdbd5f",
   "auditLevel": "high"
 }
