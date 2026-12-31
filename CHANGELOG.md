@@ -1,5 +1,6 @@
 ## 0.17.0
 
+- **只是候選分支（`ws/ac0131-candidate`，不要合併）**：Agent Connect 0.1.30 → 0.1.31（未發布，pi-paseo-plugin PR #40 `0b6d463a`，SHA-256 `6d98644f…`；Paseo runtime 的 `ws` 8.23.0 → 8.23.4，runtime `0.18.1-r1-379bf00e0178`）、Omnigent 0.3.45 → 0.3.46（未發布，pi-omnigent-plugin PR #53 `0ca36f40`，SHA-256 `6b4a164f…`，只改配對資料）。兩個都發布後換成正式封包與雜湊，再併進 #78。
 - Pi Web 從 0.25.0 升到 **0.26.1**（上游 `agegr/pi-web` v0.26.1 = `5e5d582f`，Next.js 16.5.1、Pi SDK 1.12.0）。照舊從固定的上游原始碼建置。Agent Connect 0.1.30、Omnigent 0.3.45、共用 runtime 0.1.6、Paseo daemon 0.18.1 不換。
 - 原始碼補丁剩兩支，與 Podman 逐位元組相同（`patches/pi-web-source/build-pins.json` 的 `sourcePatches`，依序套用，套用前先驗 sha256）：
   - 依賴（`pi-web-0.26.1-deps.patch`，`f72bcd36…`）：overrides 不變，package.json／lock 取自 Native prep/piweb-0261 的 combined adapter；Next build id `woow-pi-web-0.26.1-c1`。建置時的 `npm audit --audit-level=high` 照舊擋關。
