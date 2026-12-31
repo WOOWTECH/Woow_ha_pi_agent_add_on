@@ -247,7 +247,7 @@ test('Pi Web is rebuilt from exact 0.26.1 source with the two shared, hash-locke
     ['build-pins.json', ...pin.sourcePatches.map(entry => path.basename(entry.patch))].sort(), 'no stale 0.25 patch is left to apply');
   const deps = read(pin.patch);
   assert.match(deps, /"next": "16\.5\.1"/);
-  assert.match(deps, /\+    "ws": "8\.23\.1"/, 'the ws override HA carried for 0.12 is in the shared patch');
+  assert.match(deps, /\+    "ws": "8\.23\.4"/, 'the ws override HA carried for 0.12 is in the shared patch');
   assert.match(deps, /\+    "parse5": "8\.1\.1"/);
   assert.match(deps, /\+    "es-toolkit": "1\.53\.1"/);
   assert.match(deps, /generateBuildId: async \(\) => "woow-pi-web-0\.26\.1-c1"/);
