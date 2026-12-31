@@ -398,6 +398,9 @@ jobs:
   pull_request:
     branches:
     - main
+    # CANDIDATE-ONLY CI wiring (branch ws/ac0131-candidate): lets the stacked draft PR whose base is
+    # #78's branch run the image build. Revert this line before #78 is fast-forwarded.
+    - prep/piweb-0261
   workflow_dispatch:
     inputs:
       push:
