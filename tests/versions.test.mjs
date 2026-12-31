@@ -42,29 +42,33 @@ test('versions.json pins exact versions and the hash-checked frozen plugin archi
   assert.equal(manifest.find(row => row.file === path.basename(pins.agentConnect.archive)).runtimeRevision, pins.agentConnect.runtimeRevision, 'manifest.json');
 });
 
-test('the paired plugin archives are the verified GitHub release assets', () => {
-  assert.equal(pins.agentConnect.version, '0.1.30');
-  assert.equal(pins.agentConnect.sourceCommit, '0cf022b7d4e17eea8e84e220e6fb7075eabbfe16');
-  assert.equal(pins.agentConnect.archiveBuildCommit, '0cf022b7d4e17eea8e84e220e6fb7075eabbfe16');
+// CANDIDATE branch ws/ac0131-candidate (do not merge): 0.1.31 / 0.3.46 are unreleased npm-pack archives of
+// pi-paseo-plugin #40 (0b6d463) and pi-omnigent-plugin #53 (7937afe). After release, restore the
+// 'verified GitHub release asset' status and the releaseUrl check below with the release hashes.
+test('the paired plugin archives are the recorded unreleased candidates (Agent Connect 0.1.31 / Omnigent 0.3.46)', () => {
+  assert.equal(pins.agentConnect.version, '0.1.31');
+  assert.equal(pins.agentConnect.sourceCommit, '0b6d463a0d2fd9462055c1ef92ea115b111967fe');
+  assert.equal(pins.agentConnect.archiveBuildCommit, '0b6d463a0d2fd9462055c1ef92ea115b111967fe');
   assert.equal(pins.agentConnect.sourceCommit, pins.agentConnect.archiveBuildCommit);
-  assert.equal(pins.agentConnect.sha256, '1d2b00f4aa04c59b09e81d797a78e2679c0a7ce0d8931b498834d8582d7816f8');
+  assert.equal(pins.agentConnect.sha256, '6d98644f95d69c6c673fe7a742f330d02ccad4cc0f204b9dc7d437e9ea444ff1');
   assert.equal(pins.agentConnect.adapterSha256, '22d3a604d0c3ddc9305afe07f9f68524bec906fddb16636c08ac2783b4442a6c');
-  assert.equal(pins.omnigentPlugin.version, '0.3.45');
-  assert.equal(pins.omnigentPlugin.sourceCommit, 'c4176e0c8b26e64b77fb48cc33e1f6568b1a2adc');
-  assert.equal(pins.omnigentPlugin.sha256, '89b69e8fe989d240cd2522bd3462f245e7d7da37a1dd2523885120ceeee25ccc');
-  assert.equal(pins.omnigentPlugin.combinedPatchSha256, '5762db121641d8c686003d57c45a0b31264022d9357f1bcbcf35e0246e7356b6');
+  assert.equal(pins.omnigentPlugin.version, '0.3.46');
+  assert.equal(pins.omnigentPlugin.sourceCommit, '7937afe761c8c8a3aa70bebb720b346a2a1755c4');
+  assert.equal(pins.omnigentPlugin.sha256, 'ac16ca218c799b0e646c002b0494ed90781dcb1ff29dbc1d225d6955f7fe9268');
+  assert.equal(pins.omnigentPlugin.combinedPatchSha256, '2f33b82efbad615855919e3cee5160d6628aa6ac32941dd5a11246987ebae699');
   const manifest = JSON.parse(read('candidate-packages/manifest.json')).artifacts;
-  const releases = {
-    'woowtech-pi-paseo-0.1.30.tgz': 'https://github.com/WOOWTECH/pi-paseo-plugin/releases/download/v0.1.30/woowtech-pi-paseo-0.1.30.tgz',
-    'woowtech-pi-omnigent-plugin-0.3.45.tgz': 'https://github.com/WOOWTECH/pi-omnigent-plugin/releases/download/v0.3.45/woowtech-pi-omnigent-plugin-0.3.45.tgz',
+  const sources = {
+    'woowtech-pi-paseo-0.1.31.tgz': 'https://github.com/WOOWTECH/pi-paseo-plugin/pull/40 head 0b6d463a0d2fd9462055c1ef92ea115b111967fe',
+    'woowtech-pi-omnigent-plugin-0.3.46.tgz': 'https://github.com/WOOWTECH/pi-omnigent-plugin/pull/53 head 7937afe761c8c8a3aa70bebb720b346a2a1755c4',
   };
   for (const pin of [pins.agentConnect, pins.omnigentPlugin]) {
     const row = manifest.find(item => item.file === path.basename(pin.archive));
-    assert.equal(row?.status, 'verified GitHub release asset');
-    assert.equal(row?.releaseUrl, releases[row.file], 'the release asset URL of these exact bytes');
+    assert.equal(row?.status, 'unpublished candidate; not a registry/release asset');
+    assert.equal(row?.releaseUrl, undefined, 'no release asset exists yet for these bytes');
+    assert.ok(row?.candidateSource?.startsWith(sources[row.file]), 'the candidate names its PR head');
   }
   assert.equal(pins.agentConnect.paseoVersion, '0.18.1');
-  assert.equal(pins.agentConnect.runtimeRevision, '0.18.1-r1-650ff47586d4');
+  assert.equal(pins.agentConnect.runtimeRevision, '0.18.1-r1-379bf00e0178');
 });
 
 test('the pinned Omnigent archive contains the exact candidate package identity', () => {
@@ -81,8 +85,8 @@ test('the pinned Omnigent archive contains the exact candidate package identity'
   const paseoAdapter = tar('-xzOf', path.join(root, pins.agentConnect.archive), 'package/host/adapter.patch');
   assert.equal(metadata.paseo.adapterPatchSha256, pins.agentConnect.adapterSha256);
   assert.equal(createHash('sha256').update(paseoAdapter).digest('hex'), metadata.paseo.adapterPatchSha256);
-  // 0.3.45 also accepts Agent Connect 0.1.29 and 0.1.28 (same adapter bytes), so either package can be rolled back alone.
-  assert.deepEqual(metadata.paseo.compatiblePackageVersions, ['0.1.29', '0.1.28']);
+  // 0.3.46 also accepts Agent Connect 0.1.30, 0.1.29 and 0.1.28 (same adapter bytes), so either package can be rolled back alone.
+  assert.deepEqual(metadata.paseo.compatiblePackageVersions, ['0.1.30', '0.1.29', '0.1.28']);
   assert.equal(metadata.omnigent.packageName, pkg.name);
   assert.equal(metadata.omnigent.packageVersion, pin.version);
   const omnigentAdapter = tar('-xzOf', path.join(root, pin.archive), 'package/integrations/pi-web/adapter.patch');
@@ -106,13 +110,13 @@ test('the Agent Connect archive is the pinned release: no bundled web client, ru
   assert.equal(runtime.dependencies['@getpaseo/cli'], paseoVersion, 'the daemon the runtime installs');
 });
 
-test('Agent Connect 0.1.30 carries the exact adapter and the rebuilt Better Paseo payload', () => {
+test('Agent Connect 0.1.31 carries the exact adapter and the rebuilt Better Paseo payload', () => {
   const pin = pins.agentConnect;
   const adapterMeta = JSON.parse(tar('-xzOf', path.join(root, pin.archive), 'package/host/adapter-meta.json'));
   const adapter = tar('-xzOf', path.join(root, pin.archive), 'package/host/adapter.patch');
   assert.equal(createHash('sha256').update(adapter).digest('hex'), pin.adapterSha256);
   assert.equal(adapterMeta.patchSha256, pin.adapterSha256);
-  assert.equal(pin.runtimeRevision, '0.18.1-r1-650ff47586d4');
+  assert.equal(pin.runtimeRevision, '0.18.1-r1-379bf00e0178');
   const provenance = JSON.parse(tar('-xzOf', path.join(root, pin.archive), 'package/runtime/better-paseo/provenance.json'));
   assert.equal(provenance.smartCommit, '15153f0c178973d02e679e8bdbe2430404317ffe');
   for (const [file, hash] of Object.entries({
