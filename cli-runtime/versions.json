@@ -1,11 +1,11 @@
 {
-  "_note": "The only place these bundled versions are written, beside the vendored archives and their record in candidate-packages/manifest.json. The Dockerfile (stage pins), the CI test job and the tests read this file; claude/ and codex/ package locks, omnigent/requirements.* and the manifest must pin the same versions (tests/versions.test.mjs). agentConnect is the @woowtech/pi-paseo archive: paseoVersion is the Paseo daemon it installs and runtimeRevision is derived from its runtime lockfile. Pi Web stays pinned with its settings patch. The paired Agent Connect / Omnigent GitHub Release archives, source revisions and adapter digests are pinned here and recorded in candidate-packages/manifest.json. CANDIDATE (branch ws/ac0131-candidate, do not merge): Agent Connect 0.1.31 (pi-paseo-plugin PR #40 head 0b6d463) and Omnigent plugin 0.3.46 (pi-omnigent-plugin PR #53 head 0ca36f4) are unreleased local npm-pack archives; replace them with the release assets and SHA256SUMS hashes before merge.",
+  "_note": "The only place these bundled versions are written, beside the vendored archives and their record in candidate-packages/manifest.json. The Dockerfile (stage pins), the CI test job and the tests read this file; claude/ and codex/ package locks, omnigent/requirements.* and the manifest must pin the same versions (tests/versions.test.mjs). agentConnect is the @woowtech/pi-paseo archive: paseoVersion is the Paseo daemon it installs and runtimeRevision is derived from its runtime lockfile. Pi Web stays pinned with its settings patch. The paired Agent Connect / Omnigent GitHub Release archives, source revisions and adapter digests are pinned here and recorded in candidate-packages/manifest.json. CANDIDATE (branch ws/ac0131-candidate, do not merge): Agent Connect 0.1.31 (pi-paseo-plugin PR #40 head 0b6d463) and Omnigent plugin 0.3.46 (pi-omnigent-plugin PR #53 head 7937afe) are unreleased local npm-pack archives; replace them with the release assets and SHA256SUMS hashes before merge.",
   "omnigentPlugin": {
     "version": "0.3.46",
     "archive": "candidate-packages/woowtech-pi-omnigent-plugin-0.3.46.tgz",
-    "sha256": "6b4a164f5d808f8580d3e80d7fc7005f5c94a9f760b3945a942a647557ef3987",
-    "sourceCommit": "0ca36f4079ef05e87b1e397af884a426a18400c5",
-    "combinedPatchSha256": "5762db121641d8c686003d57c45a0b31264022d9357f1bcbcf35e0246e7356b6"
+    "sha256": "ac16ca218c799b0e646c002b0494ed90781dcb1ff29dbc1d225d6955f7fe9268",
+    "sourceCommit": "7937afe761c8c8a3aa70bebb720b346a2a1755c4",
+    "combinedPatchSha256": "2f33b82efbad615855919e3cee5160d6628aa6ac32941dd5a11246987ebae699"
   },
   "agentConnect": {
     "version": "0.1.31",

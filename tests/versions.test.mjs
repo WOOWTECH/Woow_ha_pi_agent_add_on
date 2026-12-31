@@ -43,7 +43,7 @@ test('versions.json pins exact versions and the hash-checked frozen plugin archi
 });
 
 // CANDIDATE branch ws/ac0131-candidate (do not merge): 0.1.31 / 0.3.46 are unreleased npm-pack archives of
-// pi-paseo-plugin #40 (0b6d463) and pi-omnigent-plugin #53 (0ca36f4). After release, restore the
+// pi-paseo-plugin #40 (0b6d463) and pi-omnigent-plugin #53 (7937afe). After release, restore the
 // 'verified GitHub release asset' status and the releaseUrl check below with the release hashes.
 test('the paired plugin archives are the recorded unreleased candidates (Agent Connect 0.1.31 / Omnigent 0.3.46)', () => {
   assert.equal(pins.agentConnect.version, '0.1.31');
@@ -53,13 +53,13 @@ test('the paired plugin archives are the recorded unreleased candidates (Agent C
   assert.equal(pins.agentConnect.sha256, '6d98644f95d69c6c673fe7a742f330d02ccad4cc0f204b9dc7d437e9ea444ff1');
   assert.equal(pins.agentConnect.adapterSha256, '22d3a604d0c3ddc9305afe07f9f68524bec906fddb16636c08ac2783b4442a6c');
   assert.equal(pins.omnigentPlugin.version, '0.3.46');
-  assert.equal(pins.omnigentPlugin.sourceCommit, '0ca36f4079ef05e87b1e397af884a426a18400c5');
-  assert.equal(pins.omnigentPlugin.sha256, '6b4a164f5d808f8580d3e80d7fc7005f5c94a9f760b3945a942a647557ef3987');
-  assert.equal(pins.omnigentPlugin.combinedPatchSha256, '5762db121641d8c686003d57c45a0b31264022d9357f1bcbcf35e0246e7356b6');
+  assert.equal(pins.omnigentPlugin.sourceCommit, '7937afe761c8c8a3aa70bebb720b346a2a1755c4');
+  assert.equal(pins.omnigentPlugin.sha256, 'ac16ca218c799b0e646c002b0494ed90781dcb1ff29dbc1d225d6955f7fe9268');
+  assert.equal(pins.omnigentPlugin.combinedPatchSha256, '2f33b82efbad615855919e3cee5160d6628aa6ac32941dd5a11246987ebae699');
   const manifest = JSON.parse(read('candidate-packages/manifest.json')).artifacts;
   const sources = {
     'woowtech-pi-paseo-0.1.31.tgz': 'https://github.com/WOOWTECH/pi-paseo-plugin/pull/40 head 0b6d463a0d2fd9462055c1ef92ea115b111967fe',
-    'woowtech-pi-omnigent-plugin-0.3.46.tgz': 'https://github.com/WOOWTECH/pi-omnigent-plugin/pull/53 head 0ca36f4079ef05e87b1e397af884a426a18400c5',
+    'woowtech-pi-omnigent-plugin-0.3.46.tgz': 'https://github.com/WOOWTECH/pi-omnigent-plugin/pull/53 head 7937afe761c8c8a3aa70bebb720b346a2a1755c4',
   };
   for (const pin of [pins.agentConnect, pins.omnigentPlugin]) {
     const row = manifest.find(item => item.file === path.basename(pin.archive));

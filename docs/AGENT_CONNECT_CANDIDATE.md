@@ -4,13 +4,15 @@
 > **unreleased** Agent Connect 0.1.31 (pi-paseo-plugin PR #40 head `0b6d463a`, SHA-256
 > `6d98644f95d69c6c673fe7a742f330d02ccad4cc0f204b9dc7d437e9ea444ff1`, runtime
 > `0.18.1-r1-379bf00e0178`: the Paseo runtime lock moves `ws` 8.23.0 → 8.23.4) and Omnigent
-> 0.3.46 (pi-omnigent-plugin PR #53 head `0ca36f40`, SHA-256
-> `6b4a164f5d808f8580d3e80d7fc7005f5c94a9f760b3945a942a647557ef3987`; its combined adapter meta
+> 0.3.46 (pi-omnigent-plugin PR #53 head `7937afe7`, SHA-256
+> `ac16ca218c799b0e646c002b0494ed90781dcb1ff29dbc1d225d6955f7fe9268`; its two Pi Web 0.10 adapter
+> patches now pin `ws` 8.23.4 and js-yaml 4.3.3, combined patch
+> `2f33b82efbad615855919e3cee5160d6628aa6ac32941dd5a11246987ebae699`; its combined adapter meta
 > names 0.1.31 and accepts 0.1.30/0.1.29/0.1.28). `manifest.json` marks both rows
 > `unpublished candidate; not a registry/release asset` with a `candidateSource` instead of a
 > `releaseUrl`. After both releases: copy the release assets, restore `verified GitHub release
-> asset` + `releaseUrl` (and that check in `tests/versions.test.mjs`), set the release SHA-256 and
-> tag commits, and fast-forward PR #78. The table below still lists the 0.16.0 pair.
+> asset` + `releaseUrl` (and that check in `tests/versions.test.mjs`), set the release SHA-256, the
+> release's combined-patch SHA-256 and tag commits, and fast-forward PR #78. The table below still lists the 0.16.0 pair.
 
 This document records the HA 0.16.0 companion, based on the published 0.15.46
 release. Agent Connect 0.1.30 and Omnigent 0.3.45 are pinned to their exact
