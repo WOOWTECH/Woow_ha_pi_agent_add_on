@@ -19,8 +19,10 @@
 // The shim source is not duplicated here — it is extracted from nginx.conf at
 // run time, so this test cannot drift from what is actually served.
 //
-// Verified against pi-web 0.25.0; includes the MCP/OAuth routes of 0.12.0 and
-// every route 0.25.0 added that the browser calls.
+// Verified against pi-web 0.26.1; includes the MCP/OAuth routes of 0.12.0,
+// every route 0.25.0 added that the browser calls, and 0.26.1's /api/keybindings
+// and its one-stream terminal SSE (/api/terminal/events?holder=…&t=<id>[:<offset>],
+// which replaced 0.12.0-0.25.0's /api/terminal/<id>/events).
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -126,7 +128,8 @@ const ROUTES = [
   ["/api/sessions",                      true,  "0.8.4 baseline"],
   ["/api/models-config",                 true,  "0.8.4 baseline"],
   ["/api/terminal",                      true,  "0.12.0 NEW — terminal create"],
-  ["/api/terminal/abc123/events",        true,  "0.12.0 NEW — terminal SSE"],
+  ["/api/terminal/abc123/events",        true,  "0.12.0-0.25.0 terminal SSE (one stream per terminal)"],
+  ["/api/terminal/events?holder=p-1&t=abc123&t=def456%3A42", true, "0.26.1 NEW — all of a page's terminals on one SSE"],
   ["/api/subagents/profiles",            true,  "0.12.0 NEW"],
   ["/api/sessions/search",               true,  "0.12.0 NEW"],
   ["/api/tools/settings",                true,  "0.12.0 NEW"],
@@ -158,6 +161,7 @@ const ROUTES = [
   ["/api/sessions/abc/entries/e1/user-image", true, "0.25.0 NEW — user image of an entry"],
   ["/api/starter-project",                true,  "0.25.0 NEW — starter project"],
   ["/api/web-plugins?card=x",             true,  "0.25.0 NEW — web cards"],
+  ["/api/keybindings",                    true,  "0.26.1 NEW — interrupt key binding"],
   ["/_next/static/chunks/main.js",       true,  "asset"],
   ["/favicon.ico",                       true,  "asset"],
   ["/manifest.webmanifest",              true,  "asset"],
@@ -294,7 +298,7 @@ console.log("\n=== HTML preview element picker (message from the preview frame) 
 }
 
 console.log("\n=== EventSource() — this is how pi-web streams terminal output ===");
-for (const url of ["/api/terminal/abc123/events", "/api/sessions/x/events"]) {
+for (const url of ["/api/terminal/events?holder=p-1&t=abc123%3A42", "/api/terminal/abc123/events", "/api/sessions/x/events"]) {
   calls.eventsource.length = 0;
   new g.EventSource(url);
   const got = calls.eventsource[0];

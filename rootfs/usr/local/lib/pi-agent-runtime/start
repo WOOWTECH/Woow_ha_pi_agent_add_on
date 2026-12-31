@@ -3,6 +3,14 @@ set -eu
 [ "$(id -u)" -eq 1000 ] && [ "$(id -g)" -eq 1000 ] || { echo 'pi-agent: refusing unexpected runtime identity' >&2; exit 1; }
 DATA_DIR=/data/pi-agent
 umask 077
+# Fresh preview-mode secrets for this start, in the private /var/cache/pi-agent-preview that the two
+# links in Pi Web's root-owned .next point to (the same helper and layout as Podman; Native rotates
+# them with its kit). Pi Web 0.26.1 already drops x-prerender-revalidate in bin/next-server.js; this
+# is the second layer. set -e: if it fails, Pi Web does not start with stale or missing secrets.
+node /usr/local/lib/pi-web/prepare-preview.mjs \
+  /opt/piweb-source/package/.next/prerender-manifest.image.json \
+  /var/cache/pi-agent-preview \
+  /opt/piweb-source/package/.next/server/preview-props.image.json
 mkdir -p "${DATA_DIR}/sessions" "${HOME}" "${DATA_DIR}/skills" "${npm_config_cache}" "${UV_CACHE_DIR}"
 # Pin the global skills path to persistent storage.
 #

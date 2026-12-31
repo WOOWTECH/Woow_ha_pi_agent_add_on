@@ -1,19 +1,18 @@
-// Live proof, against the real Pi Web 0.25.0 server, in the layout the Woow
-// containers (PaaS k3s, HA add-on, Podman) ship:
+// Live proof, against the real Pi Web 0.26.1 server, in the layout the Woow
+// containers ship (Podman here; PaaS k3s and the HA add-on use the same layout):
 //   <prefix>/bin/pi-web                      the update-blocking wrapper (pi-web-wrapper.sh)
 //   <prefix>/lib/node_modules/@agegr/pi-web  link to the built package
 //   .next and every directory below it       not writable by the server's user (root owns them in the image)
 //   .next/prerender-manifest.json            link into a private writable directory
 //   .next/server/preview-props.json          link into the same directory
 //   .next/cache                              link into the same directory
-// Checked: the server starts and rotates both secrets files through the links;
-// the build-time preview id (public: it is in every published image) and any
-// other stale id no longer skip proxy.ts (401 behind the password gate) while
-// the id of this launch does (positive control); /, /login, the Settings tabs
-// (Omnigent, Agent Connect, AI 帳號) and the ChatGPT sign-in are served;
-// `pi-web update` is refused. With PI_WEB_UPSTREAM_ROOT (a clean, unpatched
-// v0.25.0 checkout) it also proves that upstream's own rotation refuses to start
-// in this layout, i.e. that the symlink patch is what makes it start.
+// prepare-preview.mjs (as pi-web-start.sh runs it) writes the private copies with fresh secrets.
+// Checked: the server starts through the wrapper and bin/pi-web.js; the build-time preview id (public: it is in
+// every published image), a random id AND the id currently in the files all get 401 behind the password gate,
+// because Pi Web 0.26.1 starts Next through bin/next-server.js, which drops x-prerender-revalidate (#2381);
+// positive control: the same build started directly with Next's CLI (no launcher) does honour the id in the files;
+// /, /login, the Settings tabs (Omnigent, Agent Connect, AI 帳號) and the ChatGPT sign-in are served;
+// `pi-web update` is refused.
 //
 // PI_WEB_ROOT is the built, patched package (.next and node_modules); it is not
 // modified. Only status codes and booleans are reported, never a secret.
@@ -32,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 const source = process.env.PI_WEB_ROOT;
 assert.ok(source, 'PI_WEB_ROOT must point to the built, patched Pi Web package');
 assert.ok(fs.existsSync(path.join(source, '.next/BUILD_ID')), 'PI_WEB_ROOT must contain a production build');
-const upstreamRoot = process.env.PI_WEB_UPSTREAM_ROOT || '';
+const prepareHelper = process.env.PI_PREPARE_PREVIEW || '/usr/local/lib/pi-web/prepare-preview.mjs';
 const wrapper = fileURLToPath(new URL('../pi-web-wrapper.sh', import.meta.url));
 const secretKeys = ['previewModeId', 'previewModeSigningKey', 'previewModeEncryptionKey'];
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -83,12 +82,17 @@ function makeLayout(pkgSource) {
   fs.chmodSync(path.join(prefix, 'bin/pi-web'), 0o755);
 
   const links = [path.join(next, 'prerender-manifest.json'), path.join(server, 'preview-props.json')];
-  const published = { manifest: readJson(links[0]).preview, props: readJson(links[1]) };
-  for (const link of links) {
-    const target = path.join(priv, path.basename(link));
-    fs.copyFileSync(link, target); fs.chmodSync(target, 0o644);
-    fs.rmSync(link); fs.symlinkSync(target, link);
-  }
+  // The image keeps the build-time copies as *.image.json; a plain build has only the files themselves.
+  const images = links.map((link) => {
+    const image = link.replace(/\.json$/, '.image.json');
+    if (fs.existsSync(image)) return image;
+    fs.copyFileSync(link, image);
+    return image;
+  });
+  const published = { manifest: readJson(images[0]).preview, props: readJson(images[1]) };
+  for (const link of links) { fs.rmSync(link); fs.symlinkSync(path.join(priv, path.basename(link)), link); }
+  const prepared = spawnSync(process.execPath, [prepareHelper, images[0], priv, images[1]], { encoding: 'utf8' });
+  assert.equal(prepared.status, 0, `prepare-preview failed: ${prepared.stderr}`);
   fs.mkdirSync(path.join(priv, 'next-cache'), { mode: 0o700 });
   fs.symlinkSync(path.join(priv, 'next-cache'), path.join(next, 'cache'));
   // Every directory of the build, deepest first: the server's user can read but not create, rename or delete.
@@ -158,11 +162,11 @@ test('the update-blocking wrapper refuses `pi-web update` and passes other comma
     }
     const version = spawnSync(bin, ['version'], { encoding: 'utf8', env });
     assert.equal(version.status, 0, version.stderr);
-    assert.match(version.stdout, /0\.25\.0/);
+    assert.match(version.stdout, /0\.26\.1/);
   } finally { layout.dispose(); }
 });
 
-test('read-only .next, linked secrets: starts, rotates through the links, and only this launch\'s id skips the gate', { timeout: 300000 }, async () => {
+test('read-only .next, linked secrets: the launcher starts Next through next-server.js and no preview id skips the gate', { timeout: 300000 }, async () => {
   const layout = makeLayout(source);
   const published = new Set([layout.published.manifest.previewModeId, layout.published.props.previewModeId]);
   try {
@@ -174,7 +178,7 @@ test('read-only .next, linked secrets: starts, rotates through the links, and on
       const manifest = readJson(path.join(layout.priv, 'prerender-manifest.json')).preview;
       for (const key of secretKeys) {
         assert.equal(props[key], manifest[key], `${key}: both files carry one set of secrets`);
-        assert.notEqual(props[key], layout.published.props[key], `${key} was rotated`);
+        assert.notEqual(props[key], layout.published.props[key], `${key} was rotated by prepare-preview`);
       }
       for (const link of layout.links) assert.equal(fs.lstatSync(link).isSymbolicLink(), true, 'the links are still links');
       for (const name of ['preview-props.json', 'prerender-manifest.json']) {
@@ -187,14 +191,44 @@ test('read-only .next, linked secrets: starts, rotates through the links, and on
         assert.equal(await status(port, '/api/home', { 'x-prerender-revalidate': stale }), 401, 'the published build-time id must not skip the gate');
       }
       assert.equal(await status(port, '/api/home', { 'x-prerender-revalidate': crypto.randomBytes(16).toString('hex') }), 401);
-      assert.equal(await status(port, '/api/home', { 'x-prerender-revalidate': props.previewModeId }), 200,
-        'positive control: the id of this launch is the one Next honours');
+      assert.equal(await status(port, '/api/home', { 'x-prerender-revalidate': props.previewModeId }), 401,
+        'the id in the files does not skip the gate either: bin/next-server.js drops the header (#2381)');
       assert.equal(await status(port, '/login'), 200, 'the sign-in page is served');
       const home = await request(port, '/');
       assert.equal(home.status, 307);
       assert.match(String(home.headers.location), /\/login/);
-      console.log('# password launch: started, rotated, published id 401, live id 200, /login 200, / 307 -> /login');
+      console.log('# password launch: started, published/random/current id all 401, /login 200, / 307 -> /login');
     } finally { await run.stop(); }
+
+    // Positive control: the same build and the same id, Next started without the launcher, does skip the gate.
+    // This is what proves the 401 above comes from the header drop and not from a request that never reached Next.
+    const directPort = await freePort();
+    const props = readJson(path.join(layout.priv, 'preview-props.json'));
+    const env = { ...process.env, HOME: layout.home, PI_CODING_AGENT_DIR: path.join(layout.home, 'agent'), NEXT_TELEMETRY_DISABLED: '1',
+      PI_WEB_PASSWORD: crypto.randomBytes(12).toString('hex'), PI_WEB_HOSTNAME: '127.0.0.1' };
+    const child = spawn(process.execPath, [path.join(layout.pkg, 'node_modules/next/dist/bin/next'), 'start', '-p', String(directPort), '-H', '127.0.0.1'], {
+      cwd: layout.pkg, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env,
+    });
+    pids.push(child.pid);
+    let output = '';
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+    const exited = new Promise((resolve) => child.once('exit', (code) => resolve(code)));
+    const direct = { child, exited, output: () => output, stop: async () => {
+      for (const signal of ['SIGTERM', 'SIGKILL']) {
+        try { process.kill(-child.pid, signal); } catch { /* group gone */ }
+        if (await Promise.race([exited.then(() => true), delay(8000).then(() => false)])) break;
+      }
+    } };
+    try {
+      await waitReady(direct, directPort, '/api/home', 401);
+      assert.equal(await status(directPort, '/api/home', { 'x-prerender-revalidate': props.previewModeId }), 200,
+        'positive control: Next started directly honours the id in the files');
+      for (const stale of published) {
+        assert.equal(await status(directPort, '/api/home', { 'x-prerender-revalidate': stale }), 401, 'even without the launcher the published id was rotated away');
+      }
+      console.log('# direct Next (no launcher): current id 200, published id 401');
+    } finally { await direct.stop(); }
   } finally { layout.dispose(); }
 });
 
@@ -240,24 +274,5 @@ test('container mode (no password): serves /, the Settings tabs and the ChatGPT 
       assert.equal(new URL(event.url).searchParams.get('ext_agent_host_id'), `urn:uuid:${deviceId}`);
       console.log('# container launch: / 200, /login 307, Settings chunk has the three tabs, ChatGPT sign-in carries the device ID');
     } finally { await run.stop(); }
-  } finally { layout.dispose(); }
-});
-
-test('upstream 0.25.0 rotation (no symlink patch) refuses to start in this layout', { skip: !upstreamRoot, timeout: 120000 }, async () => {
-  const layout = makeLayout(upstreamRoot);
-  try {
-    assert.doesNotMatch(fs.readFileSync(path.join(layout.pkg, 'bin/rotate-preview-secrets.js'), 'utf8'), /isSymbolicLink/,
-      'PI_WEB_UPSTREAM_ROOT must be unpatched');
-    const port = await freePort();
-    const run = await launch(layout, port, { password: 'x'.repeat(24) });
-    const code = await Promise.race([run.exited, delay(60000).then(() => 'timeout')]);
-    await run.stop();
-    assert.equal(code, 1, 'upstream exits 1');
-    assert.match(run.output(), /Cannot start pi-web safely\. \.next\/server\/preview-props\.json could not be replaced/);
-    let listening = true;
-    try { await status(port, '/api/home'); } catch { listening = false; }
-    assert.equal(listening, false, 'nothing listens');
-    assert.deepEqual(readJson(path.join(layout.priv, 'preview-props.json')), layout.published.props, 'nothing was rotated');
-    console.log('# upstream launch: exit 1 "could not be replaced", nothing listening, secrets unchanged');
   } finally { layout.dispose(); }
 });

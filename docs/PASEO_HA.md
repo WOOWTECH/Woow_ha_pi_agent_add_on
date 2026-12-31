@@ -1,7 +1,7 @@
 # Agent Connect in Home Assistant
 
-Since 0.16.0 the add-on builds Pi Web 0.25.0 (SDK 1.11) from source with the
-three source patches it shares with the PaaS k3s and Podman packages
+Since 0.17.0 the add-on builds Pi Web 0.26.1 (SDK 1.12) from source with the
+two source patches it shares with the Podman package (0.16.0: Pi Web 0.25.0, three patches)
 (`patches/pi-web-source/build-pins.json`). It does **not** install the plugins'
 Pi Web 0.10 overlay. The native desktop tabs and the phone section list are
 MCP → Omnigent → Agent Connect → AI 帳號.

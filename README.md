@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/arch-amd64%20%7C%20aarch64-lightgrey" alt="Architectures"/>
   <img src="https://img.shields.io/badge/base-debian--base%209.1.0-red?logo=debian&logoColor=white" alt="Base image"/>
   <img src="https://img.shields.io/badge/node-22.x-339933?logo=node.js&logoColor=white" alt="Node 22"/>
-  <img src="https://img.shields.io/badge/pi--web-0.25.0-8A2BE2" alt="pi-web version"/>
+  <img src="https://img.shields.io/badge/pi--web-0.26.1-8A2BE2" alt="pi-web version"/>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"/>
 </p>
 
@@ -47,8 +47,9 @@
 - **Smart Tasks built in (0.15.26).** Agent Connect bundles Better Paseo 1.7.0 in the official Paseo 0.17.4 daemon. Tasks start enabled; chat enhancements and plugin self-update are disabled. Pairing, server identity, conversations and task data stay in the existing Paseo data directory across updates.
 - **AI accounts tab (0.15.38).** Settings → AI 帳號 logs in Claude Code (official sign-in page, code pasted back) and Codex (one-time device code) from the page, keeps several accounts per CLI and switches the active one with one click. This host only; see DOCS.
 - **Agent Connect start feedback (0.15.42).** After 啟動服務 the settings page checks every second, says in plain words why a start failed (from the plugin's error code), and says at once when the plugin did not start anything. Bundles Agent Connect 0.1.29 (a stop followed by a start no longer hangs; dictation off by default) and Omnigent 0.3.44.
-- **Pi Web 0.25 (0.16.0).** Pi Web 0.25.0 (Pi SDK 1.11) built from pinned upstream source with the same three source patches as PaaS k3s and Podman; `pi-web update` is refused. Bundles Agent Connect 0.1.30 (Pi SDK moved to `peerDependencies`, so new chats no longer show the "Host-provided extension packages…" warning) and Omnigent 0.3.45 ([pairing note](docs/AGENT_CONNECT_0.1.30_PAIR.md)).
+- **Pi Web 0.25 (0.16.0).** Pi Web 0.25.0 (Pi SDK 1.11) built from pinned upstream source with the same three source patches as PaaS k3s and Podman at the time; `pi-web update` is refused. Bundles Agent Connect 0.1.30 (Pi SDK moved to `peerDependencies`, so new chats no longer show the "Host-provided extension packages…" warning) and Omnigent 0.3.45 ([pairing note](docs/AGENT_CONNECT_0.1.30_PAIR.md)).
 - **Secret files private again after a restore (0.16.1).** An HA restore leaves files 0644 and folders 0755; at start the add-on gives `settings.json`, `models.json`, `auth.json`, `mcp.json`, the Claude Code / Codex logins and `rclone.conf` 0600 and their folders 0700 back (only entries owned by the service user, links not followed, contents untouched).
+- **Pi Web 0.26.1 (0.17.0).** Pi Web 0.26.1 (Pi SDK 1.12) built from pinned upstream source with two source patches (dependencies, Settings tabs) shared byte for byte with Podman. Upstream now drops the `x-prerender-revalidate` header in `bin/next-server.js`, so the preview-rotation patch is gone; `prepare-preview.mjs` still writes fresh preview secrets at every start. Upstream refuses same-site and cross-site browser API requests; HA Ingress (same-origin) works as before.
 
 ## Quick Start
 
@@ -98,7 +99,7 @@ Use the Models panel's **Test** button to verify each new provider — the addon
 
 
 - **In-process SDK.** `pi-web` imports `@earendil-works/pi-coding-agent` — one Node process, no separate agent daemon.
-- **Browser terminal (v0.14.0).** pi-web (0.25.0 since add-on 0.16.0) serves a real PTY in the UI (`/api/terminal`, output over SSE) with the same `$HOME`, volume and `PATH` as the agent — so `pi install`, `pi config` and an interactive TUI session are reachable from the HA sidebar with no SSH. Requires a native module; see the note under [Container image](#container-image).
+- **Browser terminal (v0.14.0).** pi-web (0.26.1 since add-on 0.17.0) serves a real PTY in the UI (`/api/terminal`, output over SSE) with the same `$HOME`, volume and `PATH` as the agent — so `pi install`, `pi config` and an interactive TUI session are reachable from the HA sidebar with no SSH. Requires a native module; see the note under [Container image](#container-image).
 - **CJK-safe file paths (v0.14.0).** Upstream folds U+3000 and other Unicode spaces to ASCII on every read/write/edit, which makes a write to `台灣　報告.txt` land at `台灣 報告.txt` while reporting success. Patched at build time.
 - **Settings no longer reloads every extension.** Upstream caches extension code for one working folder only, so each move between a chat (project folder) and Settings (`/data/pi-agent`) evaluated all extensions again — 25.9 s with eight extensions, during which Pi Web did not answer. The image keeps one cache per folder (the four most recent). Patched at build time.
 - **HA Ingress + sidebar auto-enable.** No published ports; sidebar tile shows on first boot via Supervisor API POST (fixed in v0.8.0).
@@ -244,7 +245,7 @@ The runtime is composed from the following packages (all bundled in the image):
 
 | Package | Version | Role |
 |---|---|---|
-| [`@agegr/pi-web`](https://www.npmjs.com/package/@agegr/pi-web) | `0.25.0` (pinned, built from source with three shared patches) | Next.js 16 browser workspace — served behind nginx on port 30141 |
+| [`@agegr/pi-web`](https://www.npmjs.com/package/@agegr/pi-web) | `0.26.1` (pinned, built from source with two shared patches) | Next.js 16 browser workspace — served behind nginx on port 30141 |
 | [`@earendil-works/pi-coding-agent`](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) | `1.0.0`, transitive | The pi SDK — imported in-process by pi-web, no separate daemon |
 | [`node-pty`](https://www.npmjs.com/package/node-pty) | `1.1.0`, transitive | Native PTY behind the browser terminal. **Compiled at image build time** — upstream ships no linux prebuild |
 | [`skills`](https://www.npmjs.com/package/skills) | `1.5.21` | CLI for the Add-skill flow; shells out to `git` / `ssh` / `gh` |
@@ -381,10 +382,10 @@ docker buildx build \
 Pi Web is pinned in `patches/pi-web-source/build-pins.json` and `Dockerfile`:
 
 ```dockerfile
-ARG PI_WEB_VERSION=0.25.0   # ← bump here, with PI_WEB_SOURCE_COMMIT and build-pins.json
+ARG PI_WEB_VERSION=0.26.1   # ← bump here, with PI_WEB_SOURCE_COMMIT and build-pins.json
 ```
 
-The three source patches in `build-pins.json` are shared byte for byte with the PaaS k3s and Podman packages: rework them there together. Add the new release's browser routes to `tests/shim-routes.mjs` and run the full end-to-end suite before releasing — the shim depends on upstream's exact asset shape.
+The two source patches in `build-pins.json` are shared byte for byte with the Podman package (and the PaaS k3s image when it moves to 0.26.1): rework them there together. Add the new release's browser routes to `tests/shim-routes.mjs` and run the full end-to-end suite before releasing — the shim depends on upstream's exact asset shape.
 
 ## Support
 
@@ -418,7 +419,7 @@ Bundled upstream packages retain their own licenses (`@agegr/pi-web` MIT, `@eare
 
 主機離線時（例如 host 程序因記憶體不足結束），設定頁會顯示 **重新連線**：以此 addon 先前完成的登入恢復同一個 host，不需輸入密碼，也不發送模型訊息。設定頁會顯示插件回報的問題原因碼；插件提供提示時，依頁面語言顯示下一步。若主機身分已被另一個 Omnigent 帳號使用（`NEEDS_RESET_ID`），在 addon 終端執行 `omnigent host reset-id --yes`，再於設定頁重新登入；server 上原本的 host 記錄不會自動刪除。背景啟動與恢復的結果會以狀態與原因碼寫入 addon 日誌。
 
-此版本使用 **Pi Web 0.25.0**，原生 Omnigent 設定分頁與獨立頁使用相同的私有 bridge。關閉設定會卸載登入表單；在表單按 Escape 可關閉設定。Addon 內的 `pi-omnigent` 會拒絕 `install-ui`、`activate`、`install-host` 與 `launch-web`：它們會建立只支援 Pi Web 0.10 的介面副本或第二個 Pi Web 啟動器；其他指令照常交給插件。綁定僅由設定頁表單提供。
+此版本使用 **Pi Web 0.26.1**，原生 Omnigent 設定分頁與獨立頁使用相同的私有 bridge。關閉設定會卸載登入表單；在表單按 Escape 可關閉設定。Addon 內的 `pi-omnigent` 會拒絕 `install-ui`、`activate`、`install-host` 與 `launch-web`：它們會建立只支援 Pi Web 0.10 的介面副本或第二個 Pi Web 啟動器；其他指令照常交給插件。綁定僅由設定頁表單提供。
 
 既有自訂插件來源、連線資料與原生 Plugins 停用狀態都保留；移除插件後重啟不會自動裝回。需要恢復時在 Plugins 新增本機來源 `/opt/woow/pi-omnigent-plugin`，或安裝公開 GitHub source。來源與首次註冊記錄位於 `/data/pi-agent/omnigent-plugin/image-seed.json`。底層套件、host 身分及設定沿用原插件路徑並包含於 HA 備份。
 
@@ -432,7 +433,7 @@ An add-on restart activates runtime `0.17.4-r2-a651f42711da`. The existing pairi
 
 ## Agent Connect (Paseo, Woowtech Smart, Apporo Smart)
 
-See [HA integration, Ingress and upgrade notes](docs/PASEO_HA.md). The image bundles Agent Connect 0.1.30 (Paseo daemon 0.18.1) and Omnigent 0.3.45, keeps Agent Connect beside Omnigent in Settings and runs Pi Web 0.25.0. Both bindings remain in Settings and create no setup conversation at startup.
+See [HA integration, Ingress and upgrade notes](docs/PASEO_HA.md). The image bundles Agent Connect 0.1.30 (Paseo daemon 0.18.1) and Omnigent 0.3.45, keeps Agent Connect beside Omnigent in Settings and runs Pi Web 0.26.1. Both bindings remain in Settings and create no setup conversation at startup.
 
 **The Paseo option now opens the official Paseo app at https://app.paseo.sh/ in a new tab**, the same way the Woowtech Smart and Apporo Smart options open their own sites. The add-on no longer bundles or serves a copy of the Paseo web app (`/paseo-web`), and the settings page accepts only a pairing link of the exact form `https://app.paseo.sh/#offer=<base64url>` for Paseo (or the selected Smart site's own origin with the same form); anything else is refused.
 

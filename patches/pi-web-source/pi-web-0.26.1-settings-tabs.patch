@@ -1,5 +1,5 @@
 diff --git a/components/SettingsPanel.tsx b/components/SettingsPanel.tsx
-index 1b7936a..26b9425 100644
+index 54ce585..4ffd399 100644
 --- a/components/SettingsPanel.tsx
 +++ b/components/SettingsPanel.tsx
 @@ -1,6 +1,6 @@
@@ -8,9 +8,9 @@ index 1b7936a..26b9425 100644
 -import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 +import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
  import { useBackToClose } from "@/hooks/useBackToClose";
+ import { dropPageEntries } from "@/lib/back-entries";
  import { useI18n } from "@/hooks/useI18n";
- import { useIsMobile } from "@/hooks/useIsMobile";
-@@ -23,6 +23,8 @@ import type { ProjectTrustStatus, ToolSettingsResponse } from "@/lib/api-types";
+@@ -24,6 +24,8 @@ import type { ProjectTrustStatus, ToolSettingsResponse } from "@/lib/api-types";
  import { SETTINGS_BUILTIN_TOOLS } from "@/lib/tool-presets";
  import { NOTICE_SETTING_KEYS, type NoticeSettingKey, type NoticeSettings } from "@/lib/transcript-notices";
  import {
@@ -19,8 +19,8 @@ index 1b7936a..26b9425 100644
    setLastSettingsSection,
    settingsSectionRequiresProject,
    type ModelsSettingsTarget,
-@@ -737,6 +739,30 @@ function usePhoneSettingsLevel(isPhone: boolean, openAtHome: boolean) {
-   return { level, levelRef, atEntryLevel, enter, goUp, dropHistory };
+@@ -734,6 +736,30 @@ function usePhoneSettingsLevel(isPhone: boolean, openAtHome: boolean) {
+   return { level, levelRef, enter, goUp, dropHistory };
  }
  
 +const subscribeNever = () => () => {};
@@ -50,7 +50,7 @@ index 1b7936a..26b9425 100644
  export function SettingsPanel({
    cwd,
    sessionId,
-@@ -764,6 +790,7 @@ export function SettingsPanel({
+@@ -761,6 +787,7 @@ export function SettingsPanel({
      { id: "agents", label: t("common.agents") },
      { id: "plugins", label: t("common.plugins") },
      { id: "mcp", label: t("settings.mcp") },
@@ -58,7 +58,7 @@ index 1b7936a..26b9425 100644
    ] as const).map((item) => ({ ...item, requiresProject: settingsSectionRequiresProject(item.id) }));
    const sectionRequiresProject = settingsSectionRequiresProject(section);
    const isPhone = useIsMobile();
-@@ -910,6 +937,9 @@ export function SettingsPanel({
+@@ -907,6 +934,9 @@ export function SettingsPanel({
                    key={item.id}
                    type="button"
                    className="settings-section-tab"
@@ -68,7 +68,7 @@ index 1b7936a..26b9425 100644
                    disabled={disabled}
                    title={disabled ? t("settings.projectRequired") : item.label}
                    aria-current={selected ? "page" : undefined}
-@@ -965,6 +995,7 @@ export function SettingsPanel({
+@@ -962,6 +992,7 @@ export function SettingsPanel({
            {cwd && sectionHost("plugins", <PluginsConfig embedded key={cwd} cwd={cwd} sessionId={sessionId} trust={projectTrust} onClose={onClose} onReloaded={onSessionReloaded} />)}
            {/* No project needed: the global mcp.json is listed alone, and a project adds its group. */}
            {sectionHost("mcp", <McpConfig embedded key={cwd ?? ""} cwd={cwd} trust={projectTrust} onTrustProject={onOpenTrustDialog} onProjectTrustChanged={onProjectTrustChanged} onClose={onClose} />)}

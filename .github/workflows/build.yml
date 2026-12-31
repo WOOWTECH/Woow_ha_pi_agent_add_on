@@ -265,21 +265,22 @@ jobs:
         git clone --depth=1 --branch "$source_ref" https://github.com/agegr/pi-web.git "$pi_web_root"
         test "$(git -C "$pi_web_root" rev-parse HEAD)" = "$source_commit"
         test "$(git -C "$pi_web_root" rev-parse "refs/tags/$source_ref^{commit}")" = "$source_commit"
-        # The three shared source patches, in build-pins order, each hash-checked first (as the Dockerfile does).
-        test "$(jq -er '.sourcePatches | length' "$pins")" = 3
+        # The two shared source patches, in build-pins order, each hash-checked first (as the Dockerfile does).
+        test "$(jq -er '.sourcePatches | length' "$pins")" = 2
         test "$(jq -er '.sourcePatches[0].sha256' "$pins")" = "$(jq -er .patchSha256 "$pins")"
         while read -r sha patch; do
           echo "$sha  $patch" | sha256sum --check --strict
           git -C "$pi_web_root" apply "$GITHUB_WORKSPACE/$patch"
         done < <(jq -er '.sourcePatches[] | "\(.sha256) \(.patch)"' "$pins")
-        PI_WEB_ROOT="$pi_web_root" node --test "$GITHUB_WORKSPACE/tests/preview-rotation.test.mjs"
+        # Pi Web 0.26.1 (#2381): the launcher drops x-prerender-revalidate; the 0.25 rotation is gone upstream.
+        test -f "$pi_web_root/bin/next-server.js" && test ! -e "$pi_web_root/bin/rotate-preview-secrets.js"
         echo "$(jq -er .patchedPackageJsonSha256 "$pins")  $pi_web_root/package.json" | sha256sum --check --strict
         echo "$(jq -er .patchedPackageLockSha256 "$pins")  $pi_web_root/package-lock.json" | sha256sum --check --strict
         cd "$pi_web_root"
         npm ci --include=dev --no-fund
         npm audit --audit-level=high --no-fund
-        # The unit tests the source patches add or touch (symlink rotation, Settings tabs), on the patched tree.
-        node --experimental-strip-types --test lib/rotate-preview-secrets.test.mjs lib/settings-navigation.test.mjs \
+        # The unit tests the source patches add or touch (Settings tabs), and upstream's request-security tests (#2328), on the patched tree.
+        node --experimental-strip-types --test lib/settings-navigation.test.mjs lib/request-security.test.mjs \
           lib/woow-embedded-settings.test.mjs components/SettingsPanel.test.mjs
         mapfile -d '' path_utils < <(find "$pi_web_root" -path '*@earendil-works/*/dist/*/tools/path-utils.js' -print0)
         test "${#path_utils[@]}" -ge 1
@@ -287,7 +288,7 @@ jobs:
         NEXT_TELEMETRY_DISABLED=1 npm run build
         test "$(node -p 'require("./node_modules/next/package.json").version')" = "$(jq -er .nextVersion "$GITHUB_WORKSPACE/$pins")"
         test "$(cat .next/BUILD_ID)" = "$(jq -er .buildId "$GITHUB_WORKSPACE/$pins")"
-        # Pi Web 0.25.0 passes the ChatGPT device ID itself: no patch, but fail if that wiring goes away.
+        # Pi Web 0.26.1 passes the ChatGPT device ID itself: no patch, but fail if that wiring goes away.
         PI_WEB_ROOT="$pi_web_root" node --test "$GITHUB_WORKSPACE/patches/tests/chatgpt-device-id-upstream.test.mjs"
     - name: Prepare Pi Web production dependencies as the image does
       run: |
@@ -307,14 +308,22 @@ jobs:
       run: |
         PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/patches/tests/extension-cache-live.test.mjs"
     # Next 16.4+ compares x-prerender-revalidate with server/preview-props.json. Start the real
-    # launcher on this production tree with the image's private-link layout and ask the server:
-    # the published build-time preview id must stay refused, only the id of the launch honoured.
-    # The shared container-layout proof adds the update-refusing pi-web wrapper, the Settings tabs
-    # in the served chunks and the ChatGPT sign-in on the same read-only layout.
-    - name: Live proof that only the rotated preview id skips the proxy
+    # launcher on this production tree with the image's private-link layout, rotated by the image's
+    # prepare-preview.mjs before each start, and ask the server: no preview id (published, random or
+    # this start's) skips the proxy, because bin/next-server.js drops the header; Next started
+    # without the launcher honours only this start's id (positive control and second layer).
+    # The shared container-layout proof (byte-identical to Podman's) adds the update-refusing pi-web
+    # wrapper, the Settings tabs in the served chunks and the ChatGPT sign-in on the same layout.
+    - name: Live proof that no preview id skips the proxy (header dropped, secrets rotated)
       run: |
+        export PI_PREPARE_PREVIEW="$GITHUB_WORKSPACE/rootfs/usr/local/lib/pi-web/prepare-preview.mjs"
         PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/tests/preview-live.test.mjs"
         PI_WEB_ROOT=/opt/piweb-source/package node --test "$GITHUB_WORKSPACE/patches/tests/container-layout-live.test.mjs"
+    # Pi SDK 1.11+ warns in every new chat for an extension package that lists a host-provided Pi package in
+    # "dependencies". Ask the SDK the image ships (its real resource loader) about each bundled package.
+    - name: New chat has no extension-packages warning (image SDK)
+      run: |
+        PI_WEB_ROOT=/opt/piweb-source/package node --test tests/extension-package-warnings-live.test.mjs
     - name: Verify shared runtime migration against the image SDK
       run: |
         echo "0914069fb0cf83f258cf81034bb16573f6e4242e8779cea47b4a5e841f98a937  candidate-packages/woowtech-pi-agent-shared-runtime-0.1.6.tgz" | sha256sum --check --strict

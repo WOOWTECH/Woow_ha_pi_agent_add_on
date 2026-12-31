@@ -48,6 +48,8 @@ test "$status" -eq 0 || overall=1
 import json, sys
 first, second = (json.load(open(p))['prerequisites']['previewHashes'] for p in sys.argv[1:])
 assert first.keys() == second.keys() and len(first) == 3
+# prepare-preview.mjs (run by pi-agent-runtime/start) writes fresh private copies at every start: a second
+# layer behind the launcher's header drop (Pi Web 0.26.1, bin/next-server.js).
 assert all(first[k] != second[k] for k in first), 'preview keys must rotate again after restart'
 print('All three private preview keys changed on restart')
 PY

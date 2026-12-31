@@ -1,3 +1,23 @@
+## 0.17.0
+
+- Pi Web 從 0.25.0 升到 **0.26.1**（上游 `agegr/pi-web` v0.26.1 = `5e5d582f`，Next.js 16.5.1、Pi SDK 1.12.0）。照舊從固定的上游原始碼建置。Agent Connect 0.1.30、Omnigent 0.3.45、共用 runtime 0.1.6、Paseo daemon 0.18.1 不換。
+- 原始碼補丁剩兩支，與 Podman 逐位元組相同（`patches/pi-web-source/build-pins.json` 的 `sourcePatches`，依序套用，套用前先驗 sha256）：
+  - 依賴（`pi-web-0.26.1-deps.patch`，`f72bcd36…`）：overrides 不變，package.json／lock 取自 Native prep/piweb-0261 的 combined adapter；Next build id `woow-pi-web-0.26.1-c1`。建置時的 `npm audit --audit-level=high` 照舊擋關。
+  - 安全性：`ws` 從 8.23.1 升到 **8.23.4**（override 與 lock）。12-30／12-31 公布 ws 8.0.0–8.23.3 的 4 個高風險 DoS 漏洞，只有 8.23.4 全部修好，不升建置時的 audit 會擋。lock 裡已沒有低於 8.23.4 的 ws；package.json／lock 與 pi-omnigent-plugin #52 的 combined adapter 相同。
+  - 設定分頁（`pi-web-0.26.1-settings-tabs.patch`，`444bbd52…`）：Omnigent、Agent Connect、AI 帳號三個分頁，改接上游新的手機「返回」處理。
+  - 預覽密鑰輪替補丁拿掉：上游 #2381 刪掉自己的輪替，改由 `bin/next-server.js` 啟動 Next，並丟掉每個請求的 `x-prerender-revalidate` 標頭，公開的預覽 id 不能再略過密碼與 Host／Origin 檢查（建置時檢查這段還在）。
+- 第二層（與 Podman 相同）：建置時的兩個預覽檔改名為 root 擁有的 `*.image.json`，原路徑只留連結，指向 UID 1000、0700 的 `/var/cache/pi-agent-preview`；每次啟動 `pi-agent-runtime/start` 以 UID 1000 執行 `prepare-preview.mjs`，寫入新的密鑰，寫不了就拒絕啟動（記錄「Cannot prepare private pi-web preview manifest; refusing to start.」）。映像不帶任何產生的密鑰。
+- 行為改變：上游 #2328 拒絕同站（same-site）與跨站的瀏覽器 API 請求（403）。HA Ingress 是同來源，頁面、`/api/home`、三個設定頁照常可用；`tests/ha-nonroot/verify.py` 的 ingress-same-origin 兩個架構都檢查。
+- 測試：`tests/preview-rotation.test.mjs` 換成 `tests/preview-live.test.mjs`（所有預覽 id 被拒、prepare-preview 失敗即拒絕啟動）；`patches/tests/container-layout-live.test.mjs` 與 Podman 相同；新增 `tests/extension-package-warnings-live.test.mjs`（用映像自己的 SDK 確認內建外掛 0 警告）；`tests/versions.test.mjs` 檢查兩支補丁的 sha256、順序與 config.yaml 的 Pi Web 版本。
+- 升級：只換映像，不遷移資料。退回 0.16.1 請還原更新前的 HA 備份（HA 更新時可勾選先建立備份）；CI 的升級測試先在 0.16.1 寫入測試資料（`upgrade-check/seed`：11 個合成的對話橋接與 Agent Connect 檔），換成 0.17.0 後在同一個資料夾上確認能啟動、撐過 60 秒沒有重啟，並由 `upgrade-check/verify` 逐檔讀回比對內容與權限；退回沒有在 CI 測。
+
+- Pi Web moves from 0.25.0 to **0.26.1** (upstream `agegr/pi-web` v0.26.1 = `5e5d582f`, Next.js 16.5.1, Pi SDK 1.12.0), still built from the pinned upstream source. Agent Connect 0.1.30, Omnigent 0.3.45, shared runtime 0.1.6 and Paseo daemon 0.18.1 stay.
+- Two source patches remain, byte-identical to Podman and hash-checked in order: dependencies (`f72bcd36…`; same overrides, package.json and lock from Native prep/piweb-0261's combined adapter, build id `woow-pi-web-0.26.1-c1`; `ws` raised from 8.23.1 to **8.23.4** in the override and lock, because ws 8.0.0–8.23.3 got four high-severity DoS advisories on 2026-12-30/31 that only 8.23.4 fixes and that fail the build's audit gate) and the Settings tabs (`444bbd52…`, re-ported onto upstream's new phone Back handling). The preview-rotation patch is gone: upstream #2381 removed its own rotation and starts Next through `bin/next-server.js`, which drops the `x-prerender-revalidate` header on every request (the build checks for it).
+- Second layer, as in Podman: the build copies of both preview files are root-owned `*.image.json`, the original paths are links into the UID 1000, 0700 `/var/cache/pi-agent-preview`, and `pi-agent-runtime/start` runs `prepare-preview.mjs` as UID 1000 at every start to write fresh secrets; if it cannot, Pi Web refuses to start ("Cannot prepare private pi-web preview manifest; refusing to start."). The image carries no generated secret.
+- Behaviour change: upstream #2328 refuses same-site and cross-site browser API requests (403). HA Ingress is same-origin, so pages, `/api/home` and the three settings pages work as before (`tests/ha-nonroot/verify.py` ingress-same-origin on both architectures).
+- Tests: `tests/preview-rotation.test.mjs` is replaced by `tests/preview-live.test.mjs`; `patches/tests/container-layout-live.test.mjs` is Podman's file; new `tests/extension-package-warnings-live.test.mjs`; `tests/versions.test.mjs` checks both patches and the Pi Web version in `config.yaml` again.
+- Upgrade: image switch only, no data migration. To go back to 0.16.1, restore the HA backup taken before the update (HA offers to make one when updating). CI's upgrade test writes test data on 0.16.1 (`upgrade-check/seed`: eleven synthetic conversation-bridge and Agent Connect files), switches to 0.17.0 on the same data folder, checks that it starts and runs 60 seconds without a restart, and reads every seeded file back with `upgrade-check/verify` (content, size, mode, owner, mtime); going back is not tested in CI.
+
 ## 0.16.1
 
 - 修正：還原 HA 備份後，金鑰檔不再讓容器裡每個帳號都讀得到。HA 還原把檔案寫回成 0644、資料夾 0755（備份裡是 0600／0700），而 Pi Web 會原地改寫 `settings.json`、`models.json`，所以會一直保持 0644。現在 `pi-agent-init` 每次啟動（在 `ownership.py` 之後、任何服務啟動之前）用 `identity_modes.py` 把下列項目改回只有本人可讀寫：

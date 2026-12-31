@@ -1,4 +1,4 @@
-// Real source-built Pi Web 0.25.0 (with the shared settings-tabs patch) + the real HA
+// Real source-built Pi Web (build-pins.json, with the shared settings-tabs patch) + the real HA
 // private bridge, with a local nginx process serving this repository's production
 // ingress configuration.
 // The model runtime is a fixture: no provider login, tokens or paid calls.
@@ -20,7 +20,8 @@ const root = path.resolve(import.meta.dirname, '..');
 const web = process.env.PI_WEB_ROOT;
 const evidence = process.env.EVIDENCE_DIR;
 assert.ok(web && evidence, 'PI_WEB_ROOT and EVIDENCE_DIR must be isolated test directories');
-assert.equal(JSON.parse(fs.readFileSync(path.join(web, 'package.json'))).version, '0.25.0');
+const piWebVersion = JSON.parse(fs.readFileSync(path.join(root, 'patches/pi-web-source/build-pins.json'), 'utf8')).version;
+assert.equal(JSON.parse(fs.readFileSync(path.join(web, 'package.json'))).version, piWebVersion);
 fs.mkdirSync(evidence, { recursive: true });
 const home = fs.mkdtempSync(path.join(evidence, 'browser-home-'));
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
@@ -91,7 +92,7 @@ const child = spawn(process.execPath, [path.join(web, 'node_modules/next/dist/bi
 });
 fs.closeSync(log);
 let browser;
-const escaped = [], errors = [], results = [], promptRequests = [];
+const escaped = [], errors = [], results = [], promptRequests = [], forbidden = [];
 // Run the actual nginx config; only bind addresses, private socket paths and
 // temporary logs differ. The front proxy simulates Supervisor path stripping;
 // it never rewrites application response bodies or injects browser code.
@@ -115,7 +116,9 @@ const ingress = http.createServer((req, res) => {
   const url = req.url.slice(prefix.length);
   const upstream = http.request({ hostname: '127.0.0.1', port: nginxPort,
     path: req.url.slice(prefix.length), method: req.method,
-    headers: { ...req.headers, 'x-ingress-path': prefix } }, response => {
+    // As HA Core + Supervisor forward it: every browser header (Host, Origin, Sec-Fetch-*) plus their own.
+    headers: { ...req.headers, 'x-ingress-path': prefix, 'x-hass-source': 'core.ingress', 'x-forwarded-for': '127.0.0.1',
+      'x-forwarded-host': req.headers.host, 'x-forwarded-proto': 'http' } }, response => {
       res.writeHead(response.statusCode, response.headers); response.pipe(res);
     });
   upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
@@ -144,11 +147,16 @@ try {
   assert.equal(iconResponse.status, 200, 'Catppuccin icon survives the real nginx and Supervisor path strip');
   assert.match(iconResponse.headers.get('content-type') || '', /image\/svg\+xml/);
   results.push({ catppuccinIngressIcon: true, iconStatus: iconResponse.status });
-  const observe = context => context.on('request', request => {
+  // Pi Web 0.26.1 (#2328) answers 403 to an /api request whose Sec-Fetch-Site is not same-origin or none.
+  // Chromium sets Fetch Metadata itself, so every page, API and event-stream response seen here must not be 403.
+  const observeStatus = context => context.on('response', response => {
+    if (response.status() === 403 && response.url().startsWith(new URL(base).origin)) forbidden.push(new URL(response.url()).pathname.slice(prefix.length));
+  });
+  const observe = context => (observeStatus(context), context.on('request', request => {
     if (request.method() !== 'POST') return;
     let body; try { body = request.postDataJSON(); } catch { return; }
     if (['prompt', 'steer', 'follow_up'].includes(body?.type)) promptRequests.push(body.type);
-  });
+  }));
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE, headless: true, args: ['--no-sandbox'] });
   // A stale conversation from a previous image must not open on a fresh home visit.
   fs.writeFileSync(path.join(stateDir, 'onboarding.json'), JSON.stringify({ sessionId: omniSession.id }), { mode: 0o600 });
@@ -323,9 +331,10 @@ try {
   }
   assert.deepEqual(escaped.filter(url => url !== '/favicon.ico'), []);
   assert.deepEqual(errors, []);
+  assert.deepEqual(forbidden, [], 'a page or API request through Ingress got 403 (Sec-Fetch-Site check, upstream #2328)');
   assert.ok(!fs.readFileSync(path.join(evidence, 'nginx-access.log'), 'utf8').includes(paseoOffer), 'pairing offers never reach nginx access log');
   assert.deepEqual(promptRequests, [], 'no prompts or provider calls');
-  fs.writeFileSync(path.join(evidence, 'browser-receipt.json'), JSON.stringify({ piWeb: '0.25.0', upstream: 'source build with the shared settings-tabs patch', proxy: 'actual nginx + simulated HA Supervisor path stripping', modelRuntime: 'fixture only', results, errors, escaped }, null, 2));
+  fs.writeFileSync(path.join(evidence, 'browser-receipt.json'), JSON.stringify({ piWeb: piWebVersion, forbidden, upstream: 'source build with the shared settings-tabs patch', proxy: 'actual nginx + simulated HA Supervisor path stripping', modelRuntime: 'fixture only', results, errors, escaped }, null, 2));
   console.log('PASS settings-only Omnigent: no startup conversation or floating link; native settings binding, model selection, disconnect, Paseo and ingress work on desktop/tablet/mobile.');
 } finally {
   await browser?.close(); ingress.closeAllConnections(); ingress.close(); backend.closeAllConnections(); backend.close(); paseo.closeAllConnections(); paseo.close(); accounts.close();

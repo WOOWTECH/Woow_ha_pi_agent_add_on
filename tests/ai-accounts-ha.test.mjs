@@ -30,6 +30,10 @@ after(() => {
 // clock 1 ms ahead: a file's mtime has sub-millisecond digits and Date.now() is whole milliseconds, so a look in the
 // same millisecond as the write would see the file as newer than now, i.e. still being written (about 1 look in 20 on
 // pi1; CI saw it once as a token refresh judged together with an old name).
+// A clock that is 1 ms ahead like the default and never returns the same millisecond twice. The store lists saved
+// logins by savedAt, then by their random id; two saves in one millisecond (CI saw it once, HA #78 run 52698560309
+// attempt 1) made the order of two accounts saved by one login a coin toss.
+const monotonicNow = () => { let last = 0; return () => new Date(last = Math.max(Date.now() + 1, last + 1)); };
 async function fixture(t, { mode = 'normal', login = {}, env: extra = {}, storeOptions = { stableMs: 0, now: () => new Date(Date.now() + 1) }, watchMs = 0 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-accounts-'));
   const f = { dir, home: path.join(dir, 'home'), agent: path.join(dir, 'agent'), bin: path.join(dir, 'bin'), logs: path.join(dir, 'cli-log'), control: path.join(dir, 'control') };
@@ -404,7 +408,7 @@ test('a login file whose tokens are blank is no login: not shown, not saved, and
 });
 
 test('Codex device login runs in a CODEX_HOME of its own; the active login changes only when it succeeds', async t => {
-  const f = await fixture(t, { env: { OPENAI_API_KEY: 'sk-fixture' } });
+  const f = await fixture(t, { env: { OPENAI_API_KEY: 'sk-fixture' }, storeOptions: { stableMs: 0, now: monotonicNow() } });
   // ~/.codex/auth.json may be a link (Omnigent sessions link theirs to it): it is written through and stays a link.
   const shared = path.join(f.home, 'shared/codex-auth.json'), link = path.join(f.home, '.codex/auth.json');
   fs.mkdirSync(path.dirname(shared), { recursive: true }); fs.mkdirSync(path.dirname(link), { recursive: true });

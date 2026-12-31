@@ -21,32 +21,51 @@ node patches/fix-extension-cache-per-cwd.mjs /path/to/package/node_modules/@eare
 PI_WEB_ROOT=/path/to/package node --test patches/tests/extension-cache-live.test.mjs
 ```
 
-## Pi Web 0.25.0 source patches and the container layout
+## Pi Web 0.26.1 source patches and the container layout
 
-Pi Web is built from the pinned tag with the three source patches listed in
+Pi Web is built from the pinned tag with the two source patches listed in
 `patches/pi-web-source/build-pins.json` (`sourcePatches`, applied in that
 order). They and the files below are shared byte for byte with the PaaS k3s and
-Podman packages; change them there together, never here alone.
+Podman packages; change them there together, never here alone. The 0.25.0
+preview-symlink-rotation patch is retired: since 0.26.1 (upstream #2381)
+`bin/pi-web.js` starts Next through `bin/next-server.js`, which drops the
+`x-prerender-revalidate` header. As on Native and Podman a second layer stays:
+both preview files are links into the private `/var/cache/pi-agent-preview`,
+and `rootfs/usr/local/lib/pi-web/prepare-preview.mjs` (Podman's file, byte for
+byte; run by `pi-agent-runtime/start`) writes fresh secrets there at every start.
 
-- `tests/preview-rotation.test.mjs` (`PI_WEB_ROOT` = the patched checkout):
-  both preview-secret files are rotated through their links into the private
-  directory while `.next` stays read-only, nothing is left behind, and every
-  failure (missing, unreadable, unexpected shape, unwritable) stops the launcher
-  before Next starts.
-- `tests/preview-live.test.mjs` and `patches/tests/container-layout-live.test.mjs`
-  (`PI_WEB_ROOT` = the built, pruned package): the real server in the image's
-  layout honours only the preview id of the current launch; the second also
-  checks the `pi-web` wrapper (`update` refused), the Settings tabs in the served
-  chunks and the ChatGPT sign-in.
-- `patches/tests/chatgpt-device-id-upstream.test.mjs`: Pi Web 0.25.0 passes the
+- `tests/preview-live.test.mjs` (`PI_WEB_ROOT` = the built, pruned package): on the
+  image's layout (read-only `.next`, links into a private directory,
+  prepare-preview before each of two starts) the secrets rotate at every start,
+  and through the launcher the published, a random and the current id all meet
+  the password gate; Next started without the launcher honours only the current
+  id (positive control and second layer); prepare-preview fails closed.
+- `patches/tests/container-layout-live.test.mjs` (same root; byte-identical to
+  Podman's, `PI_PREPARE_PREVIEW` = this repo's `prepare-preview.mjs` outside the
+  image): the real server in the same layout writes nothing in `.next`, no
+  preview id skips the gate through the launcher, a direct Next honours only the
+  rotated id, and it serves the `pi-web` wrapper (`update` refused), the Settings
+  tabs in the served chunks and the ChatGPT sign-in.
+- `tests/extension-package-warnings-live.test.mjs` (same root): the image SDK's
+  own resource loader reports no "Host-provided extension packages" warning (the
+  toast over the first reply of every new chat) for any bundled extension
+  package, and does report one for a control package.
+- `tests/ha-nonroot/verify.py` seam `ingress-same-origin` (final image, CI build
+  job): a Supervisor-like path proxy in front of the installed nginx; the page,
+  `/api/home`, a JSON POST and the three settings pages are not 403 with HA's
+  same-origin Fetch Metadata, while same-site and cross-site controls are
+  (upstream #2328). `tests/omnigent-native-browser.mjs` checks the same in
+  Chromium: no response through Ingress is 403.
+- `patches/tests/chatgpt-device-id-upstream.test.mjs`: Pi Web passes the
   device ID itself; fails if a later Pi Web drops that wiring.
 - `patches/tests/pi-sdk-cjk-paths.mjs <package>`: the SDK's own tools on CJK
   names, and `patches/fix-unicode-space-paths.mjs` reports "upstream already
   fixed" without changing the file.
 
 ```sh
-PI_WEB_ROOT=/path/to/patched/checkout node --test tests/preview-rotation.test.mjs
-PI_WEB_ROOT=/path/to/package node --test tests/preview-live.test.mjs patches/tests/container-layout-live.test.mjs
+PI_WEB_ROOT=/path/to/package PI_PREPARE_PREVIEW="$PWD/rootfs/usr/local/lib/pi-web/prepare-preview.mjs" \
+  node --test tests/preview-live.test.mjs patches/tests/container-layout-live.test.mjs
+PI_WEB_ROOT=/path/to/package node --test tests/extension-package-warnings-live.test.mjs
 PI_WEB_ROOT=/path/to/package node --test patches/tests/chatgpt-device-id-upstream.test.mjs
 node patches/tests/pi-sdk-cjk-paths.mjs /path/to/package
 ```
@@ -54,7 +73,7 @@ node patches/tests/pi-sdk-cjk-paths.mjs /path/to/package
 ## HA native Omnigent settings
 
 Settings › Omnigent, Agent Connect and AI 帳號 come from
-`patches/pi-web-source/pi-web-0.25.0-settings-tabs.patch` (source, before the
+`patches/pi-web-source/pi-web-0.26.1-settings-tabs.patch` (source, before the
 build). The frame address is built in the browser from `window.__INGRESS_PATH__`,
 which nginx injects at `</head>`.
 
